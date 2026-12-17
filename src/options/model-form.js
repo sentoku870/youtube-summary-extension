@@ -18,6 +18,8 @@ VALIDATION_MESSAGES[VALIDATION_ERRORS.API_URL] = "APIエンドポイントURLを
 VALIDATION_MESSAGES[VALIDATION_ERRORS.API_MODEL] = "モデル名を入力してください";
 VALIDATION_MESSAGES[VALIDATION_ERRORS.EXTRA_PARAMS_JSON] =
   "追加パラメータが正しいJSON形式ではありません";
+VALIDATION_MESSAGES[VALIDATION_ERRORS.CONTEXT_WINDOW] =
+  "Context Window は1以上の整数で入力してください";
 
 // ===== 状態 =====
 let editingId = null; // null = 新規作成, string = 編集モード（既存 id）
@@ -52,6 +54,7 @@ function readFormValues() {
     apiModel: getVal("apiModel"),
     temperature: getVal("temperature"),
     maxTokens: getVal("maxTokens"),
+    contextWindow: getVal("contextWindow"),
     extraParams: getVal("extraParams")
   };
 }
@@ -63,6 +66,7 @@ function clearForm() {
   setVal("apiModel", "");
   setVal("temperature", "0.3");
   setVal("maxTokens", "4096");
+  setVal("contextWindow", "");
   setVal("extraParams", "");
   showFormError("");
   setDuplicateVisible(false);
@@ -75,6 +79,7 @@ function fillFormFromConfig(c) {
   setVal("apiModel", c.apiModel || "");
   setVal("temperature", c.temperature || "0.3");
   setVal("maxTokens", c.maxTokens || "4096");
+  setVal("contextWindow", c.contextWindow || "");
   setVal("extraParams", c.extraParams || "");
 }
 

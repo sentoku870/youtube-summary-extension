@@ -112,6 +112,25 @@ describe("validateFormValues", () => {
     expect(result.errorKey).toBe(VALIDATION_ERRORS.API_MODEL);
   });
 
+  test("contextWindowが空・未指定ならvalid", () => {
+    expect(validateFormValues({ ...validConfig, contextWindow: "" }).valid).toBe(true);
+    expect(validateFormValues(validConfig).valid).toBe(true);
+  });
+
+  test("contextWindowが正の整数ならvalid", () => {
+    expect(validateFormValues({ ...validConfig, contextWindow: "128000" }).valid).toBe(true);
+    expect(validateFormValues({ ...validConfig, contextWindow: 64000 }).valid).toBe(true);
+  });
+
+  test("contextWindowが不正な値ならerrorKey=CONTEXT_WINDOW", () => {
+    const invalidValues = ["abc", "0", "-10", "1.5"];
+    invalidValues.forEach((value) => {
+      const result = validateFormValues({ ...validConfig, contextWindow: value });
+      expect(result.valid).toBe(false);
+      expect(result.errorKey).toBe(VALIDATION_ERRORS.CONTEXT_WINDOW);
+    });
+  });
+
   test("extraParamsが正常なJSONの場合はvalid", () => {
     const result = validateFormValues({ ...validConfig, extraParams: '{"top_p": 0.9}' });
     expect(result.valid).toBe(true);
@@ -144,6 +163,7 @@ describe("buildConfig", () => {
       apiModel: "  gpt-4o  ",
       temperature: "0.5",
       maxTokens: "8192",
+      contextWindow: "  128000  ",
       extraParams: "  {}  "
     });
 
@@ -153,6 +173,7 @@ describe("buildConfig", () => {
     expect(result.apiModel).toBe("gpt-4o");
     expect(result.temperature).toBe("0.5");
     expect(result.maxTokens).toBe("8192");
+    expect(result.contextWindow).toBe("128000");
     expect(result.extraParams).toBe("{}");
   });
 
@@ -185,6 +206,7 @@ describe("buildConfig", () => {
     expect(result.apiKey).toBe("");
     expect(result.apiUrl).toBe("");
     expect(result.apiModel).toBe("");
+    expect(result.contextWindow).toBe("");
     expect(result.extraParams).toBe("");
   });
 });

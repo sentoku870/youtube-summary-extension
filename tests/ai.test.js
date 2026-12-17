@@ -64,6 +64,7 @@ const {
 
 // モック化された api.js の関数を取得
 const { callChatAPIStream, callChatAPINonStream } = require("../src/domain/api");
+const { __resetModelContextCacheForTest } = require("../src/domain/model-context");
 
 // 各テスト前に sessionState を初期値にリセット（ai.js と共有されるシングルトン）
 // uiState.tabs は createPanel() で再構築されるため、テストでは明示的に作る
@@ -356,6 +357,7 @@ describe("callAI", () => {
     chrome.storage.local.get.mockReset();
     chrome.storage.local.set.mockReset();
     chrome.storage.local.remove.mockReset();
+    __resetModelContextCacheForTest();
   });
 
   test("単一ストリーム成功: 字幕→設定解決→ストリーミング→finalize", async () => {
@@ -397,6 +399,51 @@ describe("callAI", () => {
     expect(chrome.storage.local.set).toHaveBeenCalled();
   });
 
+  test("OpenRouter の不明モデルはモデル情報のコンテキスト長を使って単一ストリーム要約する", async () => {
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async function () {
+        return {
+          data: [{ id: "qwen/qwen3-235b-a22b", context_length: 262144 }]
+        };
+      }
+    });
+    try {
+      setupState(U, S, {
+        all: ["あ".repeat(20000)], // 約40000トークン（32k既定では超過、262kなら収まる）
+        allTimestamps: []
+      });
+      setupConfigStorage(chrome, {
+        apiConfigs: [
+          {
+            id: "cfg1",
+            apiKey: "key1",
+            apiUrl: "https://openrouter.ai/api/v1/chat/completions",
+            apiModel: "qwen/qwen3-235b-a22b:free",
+            maxTokens: "4096"
+          }
+        ]
+      });
+      callChatAPIStream.mockImplementation(async function (messages, config, onChunk, onDone) {
+        onDone("OpenRouter要約");
+      });
+
+      const result = await callAI("summary", false);
+
+      expect(result).toBe(true);
+      expect(global.fetch).toHaveBeenCalledWith(
+        "https://openrouter.ai/api/v1/models",
+        expect.any(Object)
+      );
+      expect(callChatAPINonStream).not.toHaveBeenCalled();
+      expect(callChatAPIStream).toHaveBeenCalled();
+      expect(U.tabs.summary.content).toBe("OpenRouter要約");
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
   test("Map-Reduceパス: 字幕が長大な場合はチャンク分割して統合", async () => {
     // gpt-4 (available=2457) を超える長さ
     setupState(U, S, {
@@ -425,15 +472,35 @@ describe("callAI", () => {
     expect(tab.content).toBe("統合された要約");
   });
 
-  // ===== 単一経路（既定）: enableChunking=false =====
-  test("既定 (enableChunking=false): 字幕が上限超過なら showError + false で停止", async () => {
+  // ===== 上限超過時の扱い =====
+  test("既定 (enableChunking未設定): 字幕が上限超過なら自動で分割要約する", async () => {
+    setupState(U, S, {
+      all: ["あ".repeat(2000)],
+      allTimestamps: []
+    });
+    setupConfigStorage(chrome);
+    callChatAPINonStream.mockResolvedValue("チャンク要約");
+    callChatAPIStream.mockImplementation(async function (messages, config, onChunk, onDone) {
+      onDone("統合された要約");
+    });
+
+    const result = await callAI("summary", false);
+
+    expect(result).toBe(true);
+    expect(callChatAPINonStream.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(callChatAPIStream).toHaveBeenCalled();
+    expect(YsUI.showError).not.toHaveBeenCalled();
+    expect(U.tabs.summary.generated).toBe(true);
+    expect(U.tabs.summary.content).toBe("統合された要約");
+  });
+
+  test("enableChunking=false: 字幕が上限超過なら showError + false で停止", async () => {
     // gpt-4 (available=2457) を超える長さ
     setupState(U, S, {
       all: ["あ".repeat(2000)], // 約4000トークン > 2457
       allTimestamps: []
     });
-    // enableChunking は未設定（既定 false）
-    setupConfigStorage(chrome);
+    setupConfigStorage(chrome, { enableChunking: false });
 
     // Non-stream API は呼ばれない（分割しないため）
     // Stream API も呼ばれない（早期 return のため）
@@ -456,13 +523,13 @@ describe("callAI", () => {
     expect(U.tabs.summary.generated).toBe(false);
   });
 
-  test("既定 (enableChunking=false): 字幕が収まれば単一ストリーム経路を使う", async () => {
+  test("字幕が収まれば enableChunking 未設定でも単一ストリーム経路を使う", async () => {
     // 短い字幕（gpt-4 なら available=2457、十分小さい）
     setupState(U, S, {
       all: ["あ".repeat(500)], // 約1000トークン < 2457
       allTimestamps: []
     });
-    // enableChunking は未設定（既定 false）
+    // enableChunking は未設定（既定 true だが上限内なので単一経路）
     setupConfigStorage(chrome);
 
     callChatAPIStream.mockImplementation(async function (messages, config, onChunk, onDone) {

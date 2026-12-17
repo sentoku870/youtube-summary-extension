@@ -204,12 +204,12 @@
       <h2>🛠 詳細設定</h2>
       <div class="field">
         <label class="checkbox-label">
-          <input type="checkbox" id="enableChunking" />
-          長い字幕をチャンク分割して要約する（ベータ版）
+          <input type="checkbox" id="enableChunking" checked />
+          字幕が上限を超えたら自動で分割要約する
         </label>
         <div class="note">
-          有効にすると、字幕がモデルのコンテキスト上限を超える場合に Map-Reduce
-          で分割→並列→統合処理を行います。通常は単一リクエストのほうが安定します。
+          有効にすると、字幕がモデルのコンテキスト上限を超える場合のみ Map-Reduce
+          で分割→並列→統合処理を行います。追加のAPIリクエストが発生します。
         </div>
       </div>
 

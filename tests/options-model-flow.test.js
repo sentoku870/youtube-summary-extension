@@ -99,6 +99,33 @@ describe("保存・キャンセル後のフォーム再オープン", () => {
     expect(form.querySelector("#configLabel").value).toBe("ModelB");
   });
 
+  test("Context Window を編集モードで読み込み、新規モードでクリアする", async () => {
+    mockStorage.configs = [
+      {
+        id: "a",
+        label: "ModelA",
+        apiKey: "k1",
+        apiUrl: "https://a.com",
+        apiModel: "a1",
+        contextWindow: "128000"
+      }
+    ];
+
+    setOnAfterSave(function () {
+      detachForm();
+    });
+
+    await renderModelList();
+    await openFormForEdit("a");
+    attachFormToCard("a");
+    const form = document.getElementById("modelFormContainer");
+    expect(form.querySelector("#contextWindow").value).toBe("128000");
+
+    openFormForNew();
+    attachFormAsNew();
+    expect(form.querySelector("#contextWindow").value).toBe("");
+  });
+
   test("キャンセル後に新規作成すると、フォームが空になる", async () => {
     mockStorage.configs = [
       { id: "a", label: "ModelA", apiKey: "k1", apiUrl: "https://a.com", apiModel: "a1" }

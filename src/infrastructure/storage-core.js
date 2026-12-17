@@ -18,6 +18,7 @@ export const K = {
   PANEL_HEIGHT: "panelHeight",
   THEME: "theme",
   ENABLE_CHUNKING: "enableChunking",
+  MODEL_CONTEXT_CACHE: "modelContextCache",
   LATEST_SUMMARY: "latestSummary",
   LATEST_CAPTIONS: "latestCaptions",
   SUMMARY_CACHE_PREFIX: "summary_cache_"

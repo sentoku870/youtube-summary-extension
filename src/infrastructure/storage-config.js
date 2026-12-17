@@ -4,6 +4,7 @@
 //  K 定数と汎用 get() を使い、各設定値の読み出しを提供する。
 // ============================================================
 import { get, K } from "./storage-core.js";
+import { CHUNKING_ENABLED_DEFAULT } from "../shared/constants.js";
 
 // ===== API 設定 =====
 export async function loadApiConfigs() {
@@ -63,9 +64,10 @@ export async function loadThemeSetting() {
 }
 
 // ===== 詳細設定 =====
-// enableChunking: 長尺字幕をチャンク分割して Map-Reduce 要約する。
-// デフォルト false。true のときのみ src/domain/ai/runner.js がフォールバック経路を使う。
+// enableChunking: 字幕が上限を超えた場合に自動で分割要約へフォールバックする。
+// 未設定時は CHUNKING_ENABLED_DEFAULT に従う。
 export async function loadEnableChunking() {
   const v = await get(K.ENABLE_CHUNKING);
+  if (v == null) return CHUNKING_ENABLED_DEFAULT;
   return v === true || v === "true";
 }

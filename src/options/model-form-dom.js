@@ -91,8 +91,21 @@ export function buildFormDom() {
   fMax.appendChild(lblMax);
   fMax.appendChild(inputMax);
   fMax.appendChild(el("div", "note", "最大トークン数"));
+  const fContext = el("div", "field");
+  const lblContext = el("label", null, "Context Window");
+  lblContext.setAttribute("for", "contextWindow");
+  const inputContext = document.createElement("input");
+  inputContext.type = "number";
+  inputContext.id = "contextWindow";
+  inputContext.step = "1";
+  inputContext.min = "1";
+  inputContext.placeholder = "自動";
+  fContext.appendChild(lblContext);
+  fContext.appendChild(inputContext);
+  fContext.appendChild(el("div", "note", "上限トークン数（空欄で自動判定）"));
   rowParams.appendChild(fTemp);
   rowParams.appendChild(fMax);
+  rowParams.appendChild(fContext);
   wrap.appendChild(rowParams);
 
   const fExtra = el("div", "field");

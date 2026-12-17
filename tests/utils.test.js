@@ -106,6 +106,18 @@ describe("getAvailableTokens", () => {
     // maxTokens=999999 → reserved=999999 → 結果が負 → 1にクランプ
     expect(getAvailableTokens("dummy", "gpt-4", "999999")).toBe(1);
   });
+
+  test("第4引数 contextWindow がモデル名推定より優先される", () => {
+    // 262144 × 0.8 = 209715.2 → floor 209715、- 4096 = 205619
+    expect(getAvailableTokens("dummy", "unknown-model", "4096", 262144)).toBe(205619);
+    expect(getAvailableTokens("dummy", "gpt-4o", "4096", "200000")).toBe(155904);
+  });
+
+  test("第4引数が無効値ならモデル名推定へフォールバックする", () => {
+    expect(getAvailableTokens("dummy", "gpt-4o", "4096", null)).toBe(98304);
+    expect(getAvailableTokens("dummy", "gpt-4o", "4096", 0)).toBe(98304);
+    expect(getAvailableTokens("dummy", "gpt-4o", "4096", "abc")).toBe(98304);
+  });
 });
 
 // ===== splitIntoChunks =====

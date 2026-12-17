@@ -71,9 +71,14 @@ export function getModelContextWindow(modelName) {
 // 共有するため、これを引かないとコンテキストオーバーフローでAPIエラーになる。
 // 第1引数 _text は将来の精度向上用フック（現状は未使用）。
 // 第3引数 maxTokens は設定された出力最大トークン（文字列 or 数値）。
-export function getAvailableTokens(_text, modelName, maxTokens) {
-  const contextWindow = getModelContextWindow(modelName);
-  const usable = Math.floor(contextWindow * CONTEXT_WINDOW_USABLE_RATIO);
+// 第4引数 contextWindow は明示的なコンテキスト長（未指定ならモデル名から推定）。
+export function getAvailableTokens(_text, modelName, maxTokens, contextWindow) {
+  const explicit = Number(contextWindow);
+  const resolvedWindow =
+    Number.isFinite(explicit) && explicit > 0
+      ? Math.floor(explicit)
+      : getModelContextWindow(modelName);
+  const usable = Math.floor(resolvedWindow * CONTEXT_WINDOW_USABLE_RATIO);
   const outputReserve = parseInt(maxTokens, 10);
   const reserved = Number.isFinite(outputReserve) && outputReserve > 0 ? outputReserve : 0;
   return Math.max(usable - reserved, MIN_USABLE_TOKENS);

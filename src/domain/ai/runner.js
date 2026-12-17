@@ -1,7 +1,7 @@
 // ============================================================
 //  ai/runner.js — 単一ストリーム要約（既定）+ Map-Reduce フォールバック
-//  既定: 単一ストリームで要約を試み、コンテキスト上限超過時は showError で停止。
-//  詳細設定の enableChunking=true のときだけ従来 Map-Reduce 経路を使う。
+//  字幕がコンテキスト上限に収まる場合は単一ストリームで要約する。
+//  上限超過時は enableChunking が有効なら自動で Map-Reduce 経路へ切り替える。
 //  Phase 2-D: STREAM_THROTTLE_MS と createRafThrottle はここに集約。
 // ============================================================
 import { callChatAPIStream } from "../api.js";
@@ -10,6 +10,7 @@ import { createRafThrottle } from "../../shared/raf-throttle.js";
 import { getUiAdapter } from "../ports.js";
 import { createTimeoutPromise } from "../ai-utils.js";
 import { processMapReduce } from "../ai-map-reduce.js";
+import { resolveModelContextWindow } from "../model-context.js";
 import { loadEnableChunking } from "../../infrastructure/storage-config.js";
 
 // ストリーミング描画のスロットル間隔。
@@ -64,7 +65,7 @@ export async function processSingleStream(messages, config, signal, summaryTextE
 
 /**
  * 単一ストリーム要約ヘルパー。
- * 単一チャンクで収まる場合、または enableChunking=false 時の標準経路として使用。
+ * 字幕がコンテキスト上限に収まる場合の標準経路として使用。
  * processSingleStream は signal を見て中断を内部処理する。
  * controller を渡された場合、タイムアウト発火時に abort() を呼び
  * HTTP 接続リークを防ぐ。
@@ -113,17 +114,18 @@ function buildOverflowMessage(config, estimatedTokens, availableTokens) {
     " トークン / 上限 " +
     availableTokens +
     " トークン）" +
-    "オプション画面で maxTokens を減らすか、contextWindow の大きなモデルをご利用ください。"
+    "モデル設定の Context Window に実際の上限を入力するか、maxTokens を減らすか、" +
+    "詳細設定の「字幕が上限を超えたら自動で分割要約する」を有効にするか、" +
+    "コンテキスト上限の大きなモデルをご利用ください。"
   );
 }
 
 /**
  * 要約実行（単一経路 / Map-Reduce フォールバック振り分け）
- * 既定 (enableChunking=false): 単一ストリームで要約を試みる。
- *   字幕が availableTokens を超える場合は showError + { accumulated: null }。
- *   呼び元で accumulated===null を判定して false を返す。
- * フォールバック (enableChunking=true): 字幕を splitIntoChunks で分割し、
+ * 字幕が availableTokens 以内なら単一ストリームで要約する。
+ * 上限超過時 (enableChunking=true): 字幕を splitIntoChunks で分割し、
  *   processMapReduce で並列→統合する。
+ * 上限超過時 (enableChunking=false): showError + { accumulated: null } で停止する。
  *
  * @param {object} ctx - { transcriptText, config, prompt, metaContext }
  * @param {object} controller
@@ -137,21 +139,22 @@ export async function runSummary(ctx, controller, signal, summaryTextEl) {
   const { transcriptText, config, prompt, metaContext } = ctx;
   const baseUser = metaContext + "以下のYouTube動画の字幕を処理してください:\n\n" + transcriptText;
 
+  // 手動設定 / OpenRouter のモデル情報 / 内蔵マップの順でコンテキスト長を解決
+  const contextWindow = await resolveModelContextWindow(config);
   // 出力予約分（max_tokens）も考慮して入力に使える上限を計算
-  const availableTokens = getAvailableTokens(transcriptText, config.apiModel, config.maxTokens);
+  const availableTokens = getAvailableTokens(
+    transcriptText,
+    config.apiModel,
+    config.maxTokens,
+    contextWindow
+  );
   const estimatedTokens = estimateTokens(transcriptText);
 
   // ----- 詳細設定: enableChunking の値を解決 -----
   const enableChunking = await loadEnableChunking();
 
-  // ===== 単一経路（既定）=====
-  if (!enableChunking) {
-    if (estimatedTokens > availableTokens) {
-      // モデル性能向上に伴い分割は廃止。上限超過は明示エラーで停止。
-      ui.hideProgress();
-      ui.showError(buildOverflowMessage(config, estimatedTokens, availableTokens));
-      return { accumulated: null, userMessage: baseUser };
-    }
+  // ===== 単一経路（字幕が上限内）=====
+  if (estimatedTokens <= availableTokens) {
     const accumulated = await runSingleStream(
       config,
       prompt,
@@ -163,14 +166,14 @@ export async function runSummary(ctx, controller, signal, summaryTextEl) {
     return { accumulated: accumulated, userMessage: baseUser };
   }
 
-  // ===== Map-Reduce 経路（フォールバック）=====
-  // 単一チャンクで収まる、または分割後に 1 チャンクのみになる場合は単一ストリームで処理。
-  // T2-A3: Map-Reduce は「分割→並列→統合」の 3 段で API コール数が チャンク+1 になるため、
-  // チャンク 1 個なら単一ストリームのほうが API コール・待ち時間ともに有利。
-  const chunks =
-    estimatedTokens <= availableTokens
-      ? [transcriptText]
-      : splitIntoChunks(transcriptText, availableTokens);
+  if (!enableChunking) {
+    ui.hideProgress();
+    ui.showError(buildOverflowMessage(config, estimatedTokens, availableTokens));
+    return { accumulated: null, userMessage: baseUser };
+  }
+
+  // ===== Map-Reduce 経路（上限超過時の自動フォールバック）=====
+  const chunks = splitIntoChunks(transcriptText, availableTokens);
   if (chunks.length <= 1) {
     const accumulated = await runSingleStream(
       config,
@@ -183,7 +186,7 @@ export async function runSummary(ctx, controller, signal, summaryTextEl) {
     return { accumulated: accumulated, userMessage: baseUser };
   }
 
-  ui.showProgress("チャンク処理を開始...");
+  ui.showProgress("字幕が上限を超えるため分割して要約中...");
   const workerTimeout = createTimeoutPromise();
   // タイムアウト発火時に controller を abort() して worker / merge を停止する。
   // worker 内の processSingleChunk → callChatAPINonStream は同じ signal を

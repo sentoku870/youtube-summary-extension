@@ -57,6 +57,7 @@ describe("storage-core: K 定数", () => {
     expect(storageCore.K.PANEL_HEIGHT).toBe("panelHeight");
     expect(storageCore.K.THEME).toBe("theme");
     expect(storageCore.K.ENABLE_CHUNKING).toBe("enableChunking");
+    expect(storageCore.K.MODEL_CONTEXT_CACHE).toBe("modelContextCache");
     expect(storageCore.K.LATEST_SUMMARY).toBe("latestSummary");
     expect(storageCore.K.LATEST_CAPTIONS).toBe("latestCaptions");
     expect(storageCore.K.SUMMARY_CACHE_PREFIX).toBe("summary_cache_");
@@ -446,6 +447,32 @@ describe("loadThemeSetting", () => {
     chrome.storage.local.get.mockResolvedValue({ theme: "dark" });
     const result = await storage.loadThemeSetting();
     expect(result).toBe("dark");
+  });
+});
+
+// ===== loadEnableChunking =====
+describe("loadEnableChunking", () => {
+  beforeEach(() => {
+    chrome.storage.local.get.mockReset();
+  });
+
+  test("未設定時は既定でtrueを返す", async () => {
+    chrome.storage.local.get.mockResolvedValue({});
+    expect(await storage.loadEnableChunking()).toBe(true);
+  });
+
+  test("false / 文字列false の場合はfalseを返す", async () => {
+    chrome.storage.local.get.mockResolvedValue({ enableChunking: false });
+    expect(await storage.loadEnableChunking()).toBe(false);
+    chrome.storage.local.get.mockResolvedValue({ enableChunking: "false" });
+    expect(await storage.loadEnableChunking()).toBe(false);
+  });
+
+  test("true / 文字列true の場合はtrueを返す", async () => {
+    chrome.storage.local.get.mockResolvedValue({ enableChunking: true });
+    expect(await storage.loadEnableChunking()).toBe(true);
+    chrome.storage.local.get.mockResolvedValue({ enableChunking: "true" });
+    expect(await storage.loadEnableChunking()).toBe(true);
   });
 });
 

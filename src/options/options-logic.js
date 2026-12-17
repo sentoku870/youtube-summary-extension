@@ -38,6 +38,7 @@ export const VALIDATION_ERRORS = {
   API_KEY: "apiKey",
   API_URL: "apiUrl",
   API_MODEL: "apiModel",
+  CONTEXT_WINDOW: "contextWindow",
   EXTRA_PARAMS_JSON: "extraParamsJson"
 };
 
@@ -54,6 +55,12 @@ export function validateFormValues(config) {
   if (!config.apiModel) {
     return { valid: false, errorKey: VALIDATION_ERRORS.API_MODEL };
   }
+  if (config.contextWindow != null && String(config.contextWindow).trim() !== "") {
+    const raw = String(config.contextWindow).trim();
+    if (!/^\d+$/.test(raw) || parseInt(raw, 10) < 1) {
+      return { valid: false, errorKey: VALIDATION_ERRORS.CONTEXT_WINDOW };
+    }
+  }
   if (config.extraParams) {
     try {
       JSON.parse(config.extraParams);
@@ -65,7 +72,7 @@ export function validateFormValues(config) {
 }
 
 // ===== フォーム値オブジェクトからconfigを構築（純粋版） =====
-// values: { label, apiKey, apiUrl, apiModel, temperature, maxTokens, extraParams }
+// values: { label, apiKey, apiUrl, apiModel, temperature, maxTokens, contextWindow, extraParams }
 // trim と デフォルト値の充填を行う。
 export function buildConfig(values) {
   return {
@@ -75,6 +82,7 @@ export function buildConfig(values) {
     apiModel: (values.apiModel || "").trim(),
     temperature: values.temperature || "0.3",
     maxTokens: values.maxTokens || "4096",
+    contextWindow: values.contextWindow == null ? "" : String(values.contextWindow).trim(),
     extraParams: (values.extraParams || "").trim()
   };
 }
