@@ -33,14 +33,15 @@ beforeEach(() => {
   mockStorage.configs = [];
   buildList();
   const card = require("../src/options/model-card.js");
-  renderModelList = card.renderModelList;
-  initCardEvents = card.initCardEvents;
-  setSearchKeyword = card.setSearchKeyword;
-  attachFormAsNew = card.attachFormAsNew;
-  attachFormToCard = card.attachFormToCard;
-  detachForm = card.detachForm;
-  setFormContainer = card.setFormContainer;
-  bindCardHandlers = card.bindCardHandlers;
+  const controller = card.createModelCardController();
+  renderModelList = controller.renderModelList;
+  initCardEvents = controller.initCardEvents;
+  setSearchKeyword = controller.setSearchKeyword;
+  attachFormAsNew = controller.attachFormAsNew;
+  attachFormToCard = controller.attachFormToCard;
+  detachForm = controller.detachForm;
+  setFormContainer = controller.setFormContainer;
+  bindCardHandlers = controller.bindCardHandlers;
   setFormContainer(document.getElementById("modelFormContainer"));
   initCardEvents();
   // ハンドラは何もしない noop で良い
@@ -207,7 +208,7 @@ describe("model-card", () => {
     test("#modelList が最初から無いモジュールでも lazy 解決して noop", async () => {
       document.body.innerHTML = "";
       jest.resetModules();
-      const fresh = require("../src/options/model-card.js");
+      const fresh = require("../src/options/model-card.js").createModelCardController();
       await expect(fresh.renderModelList()).resolves.toBeUndefined();
     });
   });

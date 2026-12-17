@@ -103,14 +103,3 @@ export function createModelCardController(deps) {
     bindCardHandlers: bindCardHandlers
   };
 }
-
-const defaultController = createModelCardController();
-
-export const renderModelList = defaultController.renderModelList;
-export const initCardEvents = defaultController.initCardEvents;
-export const setSearchKeyword = defaultController.setSearchKeyword;
-export const attachFormAsNew = defaultController.attachFormAsNew;
-export const attachFormToCard = defaultController.attachFormToCard;
-export const detachForm = defaultController.detachForm;
-export const setFormContainer = defaultController.setFormContainer;
-export const bindCardHandlers = defaultController.bindCardHandlers;

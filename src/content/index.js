@@ -11,10 +11,10 @@
 import { setUiAdapter } from "../domain/ports.js";
 import { createLogger } from "../shared/logger.js";
 import { sessionState } from "../shared/state.js";
-import { uiState, setUiState } from "./ui/ui-state.js";
+import { uiState, setUiState, resetInitGuard } from "./ui/ui-state.js";
 import { isYouTubeWatchPage } from "../shared/youtube-url.js";
-import { getEl, createPanel } from "./ui/panel.js";
-import { bindEvents } from "./ui/tabs-events.js";
+import { getEl } from "./ui/panel.js";
+import { ensurePanelInitialized } from "./ui/panel-init.js";
 import { showError, hideProgress, showProgress, hideError } from "./ui/ui-progress.js";
 import {
   setSummaryContent,
@@ -23,7 +23,7 @@ import {
   showChatArea
 } from "./ui/ui-summary.js";
 import { focusChatInput, showCopyButton, showRegenButton } from "./ui/ui-buttons.js";
-import { updateTabUI } from "./ui/tabs.js";
+import { updateTabUI } from "./ui/tabs-ui.js";
 import { setMarkdown } from "./ui/markdown-render.js";
 import { linkTimestamps } from "./ui/timestamp-link.js";
 import { createSummaryTarget } from "./ui/summary-target.js";
@@ -79,9 +79,8 @@ function doInit() {
   // T2-D1: パネル再利用時のプリロード漏れを修正
   if (!uiState.panelEl) {
     log.log("creating panel...");
-    createPanel();
-    bindEvents();
   }
+  ensurePanelInitialized();
   if (!sessionState.transcriptReady && !sessionState.preloadedTranscript) {
     preloadTranscript();
   }
@@ -136,6 +135,9 @@ if (!globalThis.__TEST_NO_AUTO_INIT__) {
     if (isYouTubeWatchPage(location.href)) {
       safeInit();
     }
-    startNavigationDetection(safeInit);
+    startNavigationDetection(function () {
+      resetInitGuard();
+      safeInit();
+    });
   });
 }

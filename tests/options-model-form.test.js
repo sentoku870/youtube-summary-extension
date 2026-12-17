@@ -69,10 +69,11 @@ beforeEach(() => {
   mockStorage.configs = [];
   buildTabHost();
   const mf = require("../src/options/model-form.js");
-  initForm = mf.initForm;
-  openFormForNew = mf.openFormForNew;
-  openFormForEdit = mf.openFormForEdit;
-  setOnAfterSave = mf.setOnAfterSave;
+  const controller = mf.createModelFormController();
+  initForm = controller.initForm;
+  openFormForNew = controller.openFormForNew;
+  openFormForEdit = controller.openFormForEdit;
+  setOnAfterSave = controller.setOnAfterSave;
   saveToast = require("../src/options/ui/toast.js").saveToast;
   const storage = require("../src/infrastructure/storage-core.js");
   set = storage.set;

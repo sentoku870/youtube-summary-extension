@@ -58,8 +58,9 @@ describe("content/index.js — エントリポイント", () => {
   // index.js の副作用（Port/Adapter 注入 + startNavigationDetection 呼び出し）は
   // モジュール初回 require 時に 1 度だけ実行される。beforeAll で固定的にロード。
   let nav;
+  let contentIndex;
   beforeAll(() => {
-    require("../src/content/index.js");
+    contentIndex = require("../src/content/index.js");
     nav = require("../src/content/navigation");
   });
 
@@ -99,14 +100,15 @@ describe("content/index.js — エントリポイント", () => {
 
   // ===== safeInit ガード =====
   describe("safeInit() 初期化ガード", () => {
-    // safeInit() はモジュール副作用では呼び出されない（DOMContentLoaded 的な経路がない）。
-    // startNavigationDetection に渡されたコールバック経由でテストする。
-    function getSafeInit() {
+    // safeInit() の入口ガードは export された safeInit を直接検証する。
+    // navigation から渡されるコールバックは init guard をリセットしてから
+    // safeInit を呼ぶラッパー。
+    function getNavReinit() {
       return nav.startNavigationDetection.mock.calls[0][0];
     }
 
     test("1 回目: createPanel + bindEvents が呼ばれる", async () => {
-      const safeInit = getSafeInit();
+      const safeInit = contentIndex.safeInit;
       // 初期化ガードをリセット
       const { uiState: uiStateRef } = require("../src/content/ui/ui-state");
       uiStateRef.initialized = false;
@@ -126,7 +128,7 @@ describe("content/index.js — エントリポイント", () => {
     });
 
     test("2 回目: uiState.initialized フラグで no-op", async () => {
-      const safeInit = getSafeInit();
+      const safeInit = contentIndex.safeInit;
       const { uiState: uiStateRef } = require("../src/content/ui/ui-state");
       uiStateRef.initialized = true;
       uiStateRef.lastInitTime = 0;
@@ -139,7 +141,7 @@ describe("content/index.js — エントリポイント", () => {
     });
 
     test("短時間再呼出: タイムスタンプガードで no-op", async () => {
-      const safeInit = getSafeInit();
+      const safeInit = contentIndex.safeInit;
       const { uiState: uiStateRef } = require("../src/content/ui/ui-state");
       uiStateRef.initialized = false;
       uiStateRef.lastInitTime = Date.now(); // 直前に初期化済み
@@ -152,7 +154,7 @@ describe("content/index.js — エントリポイント", () => {
     });
 
     test("createPanel が throw してもクラッシュせず再試行可能な状態に戻す", async () => {
-      const safeInit = getSafeInit();
+      const safeInit = contentIndex.safeInit;
       const { uiState: uiStateRef } = require("../src/content/ui/ui-state");
       uiStateRef.initialized = false;
       uiStateRef.lastInitTime = 0;
@@ -177,7 +179,7 @@ describe("content/index.js — エントリポイント", () => {
     // N-5: MIN_INIT_INTERVAL_MS を 500ms に短縮。BFCache 復元直後の
     // ユーザー押下でも reinit がブロックされない。
     test("500ms 経過後の再呼出: reinit される", async () => {
-      const safeInit = getSafeInit();
+      const safeInit = contentIndex.safeInit;
       const { uiState: uiStateRef } = require("../src/content/ui/ui-state");
       uiStateRef.initialized = false;
       uiStateRef.lastInitTime = Date.now() - 600; // 600ms 前
@@ -191,7 +193,7 @@ describe("content/index.js — エントリポイント", () => {
     });
 
     test("500ms 以内の再呼出: ガードで no-op", async () => {
-      const safeInit = getSafeInit();
+      const safeInit = contentIndex.safeInit;
       const { uiState: uiStateRef } = require("../src/content/ui/ui-state");
       uiStateRef.initialized = false;
       uiStateRef.lastInitTime = Date.now() - 100; // 100ms 前（500ms 未満）
@@ -202,6 +204,21 @@ describe("content/index.js — エントリポイント", () => {
       await safeInit();
 
       expect(panel.createPanel).not.toHaveBeenCalled();
+    });
+
+    test("navigation からの再初期化コールバックは init guard をリセットして safeInit を実行する", async () => {
+      const reinit = getNavReinit();
+      const { uiState: uiStateRef } = require("../src/content/ui/ui-state");
+      uiStateRef.initialized = true;
+      uiStateRef.lastInitTime = Date.now();
+      uiStateRef.panelEl = null;
+      const panel = require("../src/content/ui/panel");
+      panel.createPanel.mockClear();
+
+      await reinit();
+
+      expect(uiStateRef.initialized).toBe(true);
+      expect(panel.createPanel).toHaveBeenCalledTimes(1);
     });
   });
 

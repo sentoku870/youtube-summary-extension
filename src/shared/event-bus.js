@@ -84,6 +84,7 @@ export const DOM_EVENTS = {
 // 内部イベント（event-bus 経由、UI 層が購読する）
 export const INTERNAL_EVENTS = {
   NAV_FINISH: "nav:finish",
+  BFCACHE_RESTORED: "navigation:bfcache-restored",
   VIDEO_CHANGED: "video:changed",
   TRANSCRIPT_READY: "transcript-ready",
   TRANSCRIPT_FAILED: "transcript-failed",

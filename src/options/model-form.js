@@ -99,15 +99,33 @@ export function createModelFormController(deps) {
     if (dupBtn) dupBtn.addEventListener("click", handleDuplicate);
   }
 
-  async function handleSave() {
-    const values = readFormValues();
-    const config = buildConfig(values);
+  function validateFormOrShowError() {
+    const config = buildConfig(readFormValues());
     const result = validateFormValues(config);
     if (!result.valid) {
       showFormError(VALIDATION_MESSAGES[result.errorKey] || "入力内容を確認してください");
-      return;
+      return null;
     }
     showFormError("");
+    return config;
+  }
+
+  function finishAfterSave() {
+    editingId = null;
+    clearForm();
+    if (onAfterSave) onAfterSave();
+  }
+
+  async function saveNewConfig(config, successMessage) {
+    config.id = generateId();
+    await repository.addApiConfig(config);
+    toast.saveToast(successMessage);
+    finishAfterSave();
+  }
+
+  async function handleSave() {
+    const config = validateFormOrShowError();
+    if (!config) return;
     if (editingId) {
       const updated = await repository.updateApiConfig(editingId, config);
       if (!updated) {
@@ -115,31 +133,16 @@ export function createModelFormController(deps) {
         return;
       }
       toast.saveToast("✓ 変更を保存しました");
+      finishAfterSave();
     } else {
-      config.id = generateId();
-      await repository.addApiConfig(config);
-      toast.saveToast("✓ 新規登録しました");
+      await saveNewConfig(config, "✓ 新規登録しました");
     }
-    editingId = null;
-    clearForm();
-    if (onAfterSave) onAfterSave();
   }
 
   async function handleDuplicate() {
-    const values = readFormValues();
-    const config = buildConfig(values);
-    const result = validateFormValues(config);
-    if (!result.valid) {
-      showFormError(VALIDATION_MESSAGES[result.errorKey] || "入力内容を確認してください");
-      return;
-    }
-    showFormError("");
-    config.id = generateId();
-    await repository.addApiConfig(config);
-    toast.saveToast("✓ 複製として保存しました");
-    editingId = null;
-    clearForm();
-    if (onAfterSave) onAfterSave();
+    const config = validateFormOrShowError();
+    if (!config) return;
+    await saveNewConfig(config, "✓ 複製として保存しました");
   }
 
   function handleCancel() {
@@ -189,10 +192,3 @@ export function createModelFormController(deps) {
     setOnAfterSave: setOnAfterSave
   };
 }
-
-const defaultController = createModelFormController();
-
-export const initForm = defaultController.initForm;
-export const openFormForNew = defaultController.openFormForNew;
-export const openFormForEdit = defaultController.openFormForEdit;
-export const setOnAfterSave = defaultController.setOnAfterSave;

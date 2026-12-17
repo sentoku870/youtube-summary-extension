@@ -81,6 +81,15 @@ export function validateFormValues(config) {
   return { valid: true, errorKey: null };
 }
 
+// ===== 既存 config から複製用 config を生成（id は新規発行） =====
+export function buildDuplicatedConfig(source) {
+  const copy = Object.assign({}, source);
+  delete copy.id;
+  copy.id = generateId();
+  copy.label = (source.label || "無名") + " (コピー)";
+  return copy;
+}
+
 // ===== フォーム値オブジェクトからconfigを構築（純粋版） =====
 // values: { label, apiKey, apiUrl, apiModel, temperature, maxTokens, contextWindow, extraParams }
 // trim と デフォルト値の充填を行う。

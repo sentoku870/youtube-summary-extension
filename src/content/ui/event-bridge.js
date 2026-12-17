@@ -6,10 +6,14 @@
 //  P0-P1: ui.js 削除済み。SUMMARY_RETRY_CLICKED 発火元は ui-progress.js。
 // ============================================================
 import { on, INTERNAL_EVENTS } from "../../shared/event-bus.js";
+import { createLogger } from "../../shared/logger.js";
 import { switchTab } from "./tabs.js";
 import { applyButtonTitles } from "./tabs-ui.js";
 import { getEl, enableAllButtons } from "./panel.js";
+import { bindStorageListener } from "./storage-listener.js";
 import { retryTranscript } from "../../domain/transcript.js";
+
+const log = createLogger("event-bridge");
 
 // ===== transcript.js のイベントを購読してUI更新 =====
 // domain層が直接UIを操作しないよう、ここで橋渡しする
@@ -48,5 +52,16 @@ on(INTERNAL_EVENTS.SUMMARY_RETRY_CLICKED, function (payload) {
   const activeTab = payload && payload.activeTab;
   if (activeTab) {
     switchTab(activeTab);
+  }
+});
+
+// ===== B-1: BFCache 復元時の UI 再初期化 =====
+// pagehide で解除された chrome.storage.onChanged リスナーを再登録し、
+// ボタン表示とストレージ監視を再有効化する。bindStorageListener は冪等。
+on(INTERNAL_EVENTS.BFCACHE_RESTORED, function () {
+  try {
+    bindStorageListener(applyButtonTitles);
+  } catch (e) {
+    log.warn("BFCache 復元時の storage listener 再登録に失敗:", e);
   }
 });

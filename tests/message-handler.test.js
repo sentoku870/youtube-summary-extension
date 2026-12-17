@@ -13,10 +13,6 @@ jest.mock("../src/content/ui/tabs.js", () => ({
 jest.mock("../src/content/ui/tabs-events.js", () => ({
   bindEvents: jest.fn()
 }));
-jest.mock("../src/content/ui/appearance.js", () => ({
-  applyFontSize: jest.fn().mockResolvedValue(undefined),
-  applyTheme: jest.fn().mockResolvedValue(undefined)
-}));
 jest.mock("../src/domain/transcript.js", () => ({
   preloadTranscript: jest.fn().mockResolvedValue({ all: ["x"] }),
   fetchTranscript: jest
@@ -28,7 +24,6 @@ const { uiState: S } = require("../src/content/ui/ui-state");
 const panel = require("../src/content/ui/panel");
 const tabs = require("../src/content/ui/tabs");
 const tabsEvents = require("../src/content/ui/tabs-events");
-const appearance = require("../src/content/ui/appearance");
 const transcript = require("../src/domain/transcript");
 
 // chrome.runtime.onMessage.addListener をモックして登録された listener を保持
@@ -72,7 +67,7 @@ describe("message-handler", () => {
   });
 
   describe("ysGetTranscript", () => {
-    test("パネル未生成 → createPanel / bindEvents / applyFontSize / applyTheme 呼ばれる", async () => {
+    test("パネル未生成 → createPanel / bindEvents が呼ばれる", async () => {
       S.panelEl = null;
       // createPanel のモックが S.panelEl を設定するよう拡張
       panel.createPanel.mockImplementationOnce(function () {
@@ -91,8 +86,6 @@ describe("message-handler", () => {
 
       expect(panel.createPanel).toHaveBeenCalled();
       expect(tabsEvents.bindEvents).toHaveBeenCalled();
-      expect(appearance.applyFontSize).toHaveBeenCalled();
-      expect(appearance.applyTheme).toHaveBeenCalled();
       expect(transcript.fetchTranscript).toHaveBeenCalled();
       expect(sendResponse).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -172,7 +165,7 @@ describe("message-handler", () => {
   });
 
   describe("ysForcePanel", () => {
-    test("パネル未生成 → createPanel / bindEvents / applyFontSize / applyTheme 呼ばれる", async () => {
+    test("パネル未生成 → createPanel / bindEvents が呼ばれる", async () => {
       S.panelEl = null;
       // createPanel のモックが S.panelEl を設定するよう拡張
       panel.createPanel.mockImplementationOnce(function () {
@@ -190,8 +183,6 @@ describe("message-handler", () => {
 
       expect(panel.createPanel).toHaveBeenCalled();
       expect(tabsEvents.bindEvents).toHaveBeenCalled();
-      expect(appearance.applyFontSize).toHaveBeenCalled();
-      expect(appearance.applyTheme).toHaveBeenCalled();
       expect(transcript.preloadTranscript).toHaveBeenCalled();
       expect(sendResponse).toHaveBeenCalledWith({ done: true });
     });

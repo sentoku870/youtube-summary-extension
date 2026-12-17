@@ -4,6 +4,7 @@
 // ============================================================
 import { get, set } from "../infrastructure/storage-core.js";
 import { K } from "../infrastructure/storage-keys.js";
+import { buildDuplicatedConfig } from "./options-logic.js";
 
 export async function loadApiConfigs() {
   return (await get(K.API_CONFIGS)) || [];
@@ -44,4 +45,12 @@ export async function deleteApiConfig(id) {
   if (next.length === configs.length) return false;
   await set({ [K.API_CONFIGS]: next });
   return true;
+}
+
+export async function duplicateApiConfig(id) {
+  const source = await findApiConfig(id);
+  if (!source) return null;
+  const copy = buildDuplicatedConfig(source);
+  await addApiConfig(copy);
+  return copy;
 }

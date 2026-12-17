@@ -121,7 +121,8 @@ const storageConfig = require("../src/infrastructure/storage-config");
 const storageCache = require("../src/infrastructure/storage-cache");
 const storage = Object.assign({}, storageCore, storageConfig, storageCache);
 
-const { abortChatStream, switchTab } = require("../src/content/ui/tabs");
+const { abortChatStream } = require("../src/content/ui/chat");
+const { switchTab } = require("../src/content/ui/tabs");
 // regenerate は tabs-events.js の内部関数だが、テストでは regenBtn click で検証可能
 
 // 共通セットアップ: パネル DOM 構築

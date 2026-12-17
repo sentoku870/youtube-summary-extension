@@ -5,7 +5,6 @@
 //  UI / AI 側のリセット処理は購読者に委譲する。
 // ============================================================
 import { resetSession, resetTranscriptSession } from "../../shared/state.js";
-import { resetInitGuard } from "../ui/ui-state.js";
 import { getActiveVideoId, setActiveVideoId } from "./video-state.js";
 import { isYouTubeWatchPage, getCurrentVideoId } from "../../shared/youtube-url.js";
 import { INTERNAL_EVENTS, emit } from "../../shared/event-bus.js";
@@ -65,8 +64,6 @@ export function handleNavigation() {
   if (didReset) {
     resetTranscript();
   }
-  // lastInitTime も 0 に戻し、safeInit のガード (< MIN_INIT_INTERVAL_MS) で
-  // 連続ナビゲーションがスキップされないようにする。
-  resetInitGuard();
+  // UI 初期化ガードのリセットは content/index.js が渡す再初期化コールバック側で行う。
   if (safeInitFn) safeInitFn();
 }

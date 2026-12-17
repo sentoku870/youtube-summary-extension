@@ -11,7 +11,6 @@ import { createModelCardController } from "./model-card.js";
 import { createModelFormController } from "./model-form.js";
 // B-3: options-buttons.js 廃止。button-card.js から直接 import。
 import { refreshButtonModelSelects } from "./button-card.js";
-import { generateId } from "./options-logic.js";
 
 const formController = createModelFormController({
   repository: apiConfigRepository,
@@ -35,8 +34,7 @@ export function initModelsTab() {
   cardController.bindCardHandlers({
     onEdit: handleEdit,
     onDuplicate: handleDuplicate,
-    onDelete: handleDelete,
-    onFormClosed: handleFormClosed
+    onDelete: handleDelete
   });
   cardController.initCardEvents();
 
@@ -82,17 +80,9 @@ async function handleEdit(id) {
 }
 
 async function handleDuplicate(id) {
-  // 複製 = 編集中データを「複製として保存」ボタンで保存
-  // UX簡略化: 複製ボタンが押された場合、その場でフォームを開いて複製モードにする
-  // （実装簡略化のため、編集と同じフォームを使い、保存ボタンが「複製として保存」に切替わる）
-  const src = await apiConfigRepository.findApiConfig(id);
-  if (!src) return;
-  const copy = Object.assign({}, src, { id: undefined });
-  delete copy.id;
-  copy.label = (src.label || "無名") + " (コピー)";
-  const newId = generateId();
-  copy.id = newId;
-  await apiConfigRepository.addApiConfig(copy);
+  // 複製処理は repository に集約（id 発行・ラベル付与・保存）。
+  const copy = await apiConfigRepository.duplicateApiConfig(id);
+  if (!copy) return;
   saveToast("✓ 複製しました");
   await cardController.renderModelList();
   await refreshButtonModelSelects();
@@ -115,10 +105,6 @@ async function handleDelete(id) {
   saveToast("✓ 削除しました");
   await cardController.renderModelList();
   await refreshButtonModelSelects();
-}
-
-function handleFormClosed() {
-  // 必要に応じて後処理（現状は何もしない）
 }
 
 const renderModelList = cardController.renderModelList;

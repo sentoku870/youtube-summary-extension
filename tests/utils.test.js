@@ -3,14 +3,14 @@
  */
 const {
   estimateTokens,
-  getModelContextWindow,
   getAvailableTokens,
   splitOversizedLine,
   splitIntoChunks,
   truncateToTokenBudget,
-  trimChatHistory,
-  isYouTubeWatchPage
-} = require("../src/shared/utils");
+  trimChatHistory
+} = require("../src/shared/token-budget");
+const { getModelContextWindow } = require("../src/shared/model-windows");
+const { isYouTubeWatchPage, getCurrentVideoId } = require("../src/shared/youtube-url");
 
 // ===== estimateTokens =====
 describe("estimateTokens", () => {
@@ -345,7 +345,6 @@ describe("isYouTubeWatchPage", () => {
 });
 
 // ===== getCurrentVideoId =====
-const { getCurrentVideoId } = require("../src/shared/utils");
 describe("getCurrentVideoId", () => {
   test("/watch?v=XXX から v を抽出", () => {
     expect(getCurrentVideoId("https://www.youtube.com/watch?v=dQw4w9WgXcQ")).toBe("dQw4w9WgXcQ");

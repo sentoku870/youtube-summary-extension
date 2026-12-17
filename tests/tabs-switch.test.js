@@ -121,7 +121,8 @@ const storageConfig = require("../src/infrastructure/storage-config");
 const storageCache = require("../src/infrastructure/storage-cache");
 const storage = Object.assign({}, storageCore, storageConfig, storageCache);
 
-const { abortChatStream, switchTab } = require("../src/content/ui/tabs");
+const { abortChatStream } = require("../src/content/ui/chat");
+const { switchTab } = require("../src/content/ui/tabs");
 
 // B-2: bindEvents は tabs-events.js から直接 import
 const { bindEvents } = require("../src/content/ui/tabs-events");

@@ -77,7 +77,8 @@ Layered Chrome extension (content script does the real work):
     - `src/content/ui/ui-state.js` — パネル・タブ・初期化ガードなど UI 状態。
     - `src/content/ui/summary-target.js` — 要約結果の適用先（`isActive` / `applyResult`）。domain は `getSummaryTarget` port 経由でのみ利用。
     - `src/content/ui/video-change-handler.js` — `VIDEO_CHANGED` 購読による UI リセット。
-    - `src/content/ui/panel.js` / `panel-template.js` / `panel-placement.js` / `panel-cache.js` など。
+    - `src/content/ui/panel.js` / `panel-template.js` / `panel-placement.js` / `panel-init.js` など。
+    - `src/content/ui/event-bridge.js` — event-bus → UI 更新の橋渡し（`BFCACHE_RESTORED` 時の storage listener 再登録を含む）。
     - `src/content/ui/tab-cache.js` — saveSummaryCache 復元ロジック（Phase 3-2 で分離）。
     - `src/content/ui/markdown-render.js` — `setMarkdown`（Phase 2-A で `domain/markdown.js` から移動）。
     - `src/content/ui/timestamp-link.js` — `linkTimestamps`（Phase 2-A で `domain/ai-utils.js` から移動）。
@@ -86,7 +87,8 @@ Layered Chrome extension (content script does the real work):
     - `src/domain/ai/orchestrator.js` — 公開 API（callAI, abortCurrentStream, showError, prepareContext）。
     - `src/domain/ai/video-change-handler.js` — `VIDEO_CHANGED` 購読による AI 中断。
     - `src/domain/ai/context.js` — 純粋関数 + 設定解決（resolveApiConfig, resolveTranscriptText, fetchConfigAndPrompt）。
-    - `src/domain/ai/runner.js` — 単一ストリーム要約（既定）+ Map-Reduce フォールバック。詳細設定の `enableChunking`（chrome.storage K.ENABLE_CHUNKING、デフォルト false）が true の場合のみ Map-Reduce 経路を使う。`processSingleStream`, `runSingleStream`, `runSummary`, `STREAM_THROTTLE_MS` を export。
+    - `src/domain/ai/runner.js` — 単一ストリーム要約（既定）+ Map-Reduce フォールバック。詳細設定の `enableChunking`（chrome.storage `K.ENABLE_CHUNKING`、デフォルト true）が true の場合のみ、字幕が上限を超えたときに Map-Reduce 経路を使う。`processSingleStream`, `runSingleStream`, `runSummary`, `STREAM_THROTTLE_MS` を export。
+    - `src/domain/ai/messages.js` / `src/domain/ai/timeouts.js` — runner から分離したユーザー向けメッセージ生成とタイムアウト abort 配線。
   - `src/domain/ai-utils.js` — 純粋関数のみ（formatTranscriptWithTimestamps, buildMetaContext, createTimeoutPromise）。DOM 操作の `linkTimestamps` は `src/content/ui/timestamp-link.js` に移動済み。
   - `src/domain/markdown.js` — `renderMarkdown` / `sanitizeHTML`（DOM 依存の `setMarkdown` は `src/content/ui/markdown-render.js` に移動済み）。
   - `src/domain/ai-finalize.js`, `ai-errors.js` — 役割別分割。
@@ -95,24 +97,28 @@ Layered Chrome extension (content script does the real work):
   - `src/domain/transcript-fetcher/` — youtube-transcript v1.3.1 移植を機能別ファイルに分割（Phase 2-C）:
     - `index.js`（公開ファサード）/ `video-id.js` / `meta.js` / `parser.js` / `captions.js` / `inner-tube.js` / `player-captions.js`。
 - `src/infrastructure/` — chrome.storage I/O と カスタムエラー:
-  - `src/infrastructure/storage-core.js` — 汎用 get/set/remove + ストレージキー定数 `K`。
+  - `src/infrastructure/storage-core.js` — 汎用 get/set/remove（コンテキスト検証付き）。
+  - `src/infrastructure/storage-keys.js` — ストレージキー定数 `K`（キーの単一情報源）。
   - `src/infrastructure/storage-config.js` — 設定値ロード専用。
   - `src/infrastructure/storage-cache.js` — summaryCache + LRU + 7日TTL。
+  - `src/infrastructure/openrouter-catalog.js` — OpenRouter モデルカタログ取得・キャッシュ。
   - `src/infrastructure/errors.js` — `YsAPIError`, `YsAbortError`, `YsTimeoutError`。
-- `src/shared/` — `constants.js`, `state.js`, `event-bus.js`, `raf-throttle.js`, `logger.js`, `version.js`, `abort-chain.js`, `utils.js`。
+- `src/shared/` — `constants.js`, `state.js`, `event-bus.js`, `raf-throttle.js`, `logger.js`, `version.js`, `abort-chain.js`, `token-budget.js`, `model-windows.js`, `youtube-url.js`。
   - `src/shared/state.js` — ドメイン共有のセッション状態（動画単位）+ `setSessionState` / `resetSession`。
   - `src/shared/logger.js` — `createLogger` + `redactSecrets` フィルタ。`apiKey` / `Authorization` / `sk-...` / `Bearer xxx` を自動で `[REDACTED]` に置換。Error / Date / RegExp / Map / Set は原型保持。
 - `src/options/`, `src/popup/` — settings UI (multi-provider config) and toolbar popup.
   - `src/options/options.html` (slim structure) + `src/options/options.css` (extracted styles, NOT inline).
   - `src/options/options.js` (entry: tab switch + initial load), `src/options/options-models.js` (tab 1 orchestrator), `src/options/options-display.js` (tab 3 orchestrator). Button cards (tab 2) are initialized inline from `options.js` via `button-card.js`.
-  - `src/options/model-card.js` (card rendering + inline form attachment), `src/options/model-form.js` (form DOM + save/cancel), `src/options/model-filter.js` (pure filter), `src/options/button-card.js` (3 cards + autosave), `src/options/model-form-dom.js` (form DOM scaffolding).
-  - `src/options/options-logic.js` — 純粋ヘルパー: `validateFormValues`, `buildConfig`, `generateId`, `cssEscape` 等。
+  - `src/options/model-card.js` (controller: list rendering / event wiring), `model-card-view.js` (card DOM), `model-form-placement.js` (inline form placement state), `model-card-events.js` (event delegation), `model-form.js` (form logic + save/cancel), `model-filter.js` (pure filter), `button-card.js` (3 cards + autosave), `model-form-dom.js` (form DOM scaffolding). 本番コードは `options-models.js` からファクトリ（`createModelCardController` / `createModelFormController`）を利用する。
+  - `src/options/api-config-repository.js` — API 設定の永続化境界（`duplicateApiConfig` で複製処理を集約）。
+  - `src/options/options-logic.js` — 純粋ヘルパー: `validateFormValues`, `buildConfig`, `buildDuplicatedConfig`, `generateId`, `cssEscape` 等。
   - `src/options/options-shared.js` — DOM utils: `getVal`, `setVal`, `el`（XSS-safe textContent ヘルパ）。
   - `src/options/ui/toast.js` (toast notifications: `saveToast`/`errorToast`).
   - `src/options/ui/confirm.js` (delete confirmation modal: `confirmDialog` returns Promise).
   - `src/options/ui/auto-save.js` (debounced autosave helper).
 - The extension has **no Service Worker** — message handling lives entirely in the content script. Don't add background message routing without a strong reason.
 - `src/content/nav/detector.js` uses a 10-second URL polling fallback (with auto-stop after 5 min idle) on top of `yt-navigate-finish` / `yt-page-data-updated` / `popstate` / `hashchange` events. Don't remove the polling layer without verifying all four event sources fire reliably in YouTube's current SPA. The extension has no Service Worker — SPA navigation is detected entirely in the content script.
+- `content/nav/` は `content/ui/` を直接 import しない。BFCache 復元時の UI 再初期化は `detector.js` が `INTERNAL_EVENTS.BFCACHE_RESTORED` を emit し、`content/ui/event-bridge.js` が購読する。`tests/architecture.test.js` の層境界テストで `domain → content`、`nav → ui`、`shared → 上位層` を禁止している。
 
 ### Port/Adapter pattern (important)
 
@@ -142,9 +148,9 @@ Domain code never manipulates the DOM directly. `src/domain/ports.js` defines a 
 
 ## Gotchas
 
-- **Storage keys are unified.** The authoritative key constants are `K` in `src/infrastructure/storage-core.js` (e.g. `K.API_CONFIGS = "apiConfigs"`). Always use `K`, never hard-coded strings.
+- **Storage keys are unified.** The authoritative key constants are `K` in `src/infrastructure/storage-keys.js` (e.g. `K.API_CONFIGS = "apiConfigs"`). Always use `K`, never hard-coded strings.
 - `src/domain/transcript-fetcher/` は youtube-transcript ライブラリ (v1.3.1) の ESM 移植を機能別ディレクトリに分割したもの。npm の `marked` と `dompurify` パッケージは直接利用。
 - LLM providers are user-configurable in the options page (DeepSeek, OpenRouter, OpenAI, Anthropic, Google, Groq, Mistral, Cohere, Together, localhost). API configs live in `chrome.storage`.
-- **State 書き込みは `setUiState(patch)` / `setSessionState(patch)` 経由**。直接 `uiState.x = y` / `sessionState.x = y` を書かない（`_transcriptGen` / `_transcriptPromise` など race condition 防止が必要なフィールドを除く）。domain は `uiState` を import しない。動画切替時の UI/AI リセットは `VIDEO_CHANGED` 購読で行い、resetter から UI/AI モジュールを直接呼ばない。
+- **State 書き込みはストア API 経由**。`setUiState(patch)` / `setSessionState(patch)` に加え、世代管理・非同期状態は `nextSwitchGeneration` / `isSwitchGenerationCurrent` / `getTranscriptGeneration` / `resetTranscriptSession` / `setTranscriptPromise` など、タブ状態は `updateTabState` / `appendChatMessageToHistory` / `truncateChatHistory` を使う。`uiState.x = y` / `sessionState.x = y` の直接代入は禁止（`tests/architecture.test.js` で検査）。domain は `uiState` を import しない。動画切替時の UI/AI リセットは `VIDEO_CHANGED` 購読で行い、resetter から UI/AI モジュールを直接呼ばない。
 - **テスト専用 export**（`__resetNavigationForTest` / `__unregisterMessageListenerForTest` / `__resetSummaryCacheMemory` / `__setBuildInfoForTest`）は `if (!globalThis.__DEV__) return;` ガードで prod ビルド時に no-op 化されている。Vite では `NODE_ENV=production` のとき `globalThis.__DEV__` が false に置換される（`vite.config.js` の `define`）。
 - **Comments, commit messages, and UI strings are in Japanese** (commit style: `feat:`/`fix:`/`test:`/`build:`/`chore:` prefixes). Match this convention.

@@ -3,28 +3,17 @@
 //  Phase B-2: sidebar.js からメッセージ通信ロジックを分離
 //  popup.js からのメッセージを受信して処理
 // ============================================================
-import { uiState as S } from "./ui-state.js";
-import { createPanel } from "./panel.js";
 import { switchTab } from "./tabs.js";
-import { bindEvents } from "./tabs-events.js";
-import { applyFontSize, applyTheme } from "./appearance.js";
+import { ensurePanelInitialized } from "./panel-init.js";
 import { preloadTranscript, fetchTranscript } from "../../domain/transcript.js";
 import { createLogger } from "../../shared/logger.js";
 
 const log = createLogger("message-handler");
 
 // ===== パネル初期化ヘルパー（3メッセージで共通化） =====
-// パネル未生成なら生成し、表示してスタイルを適用する。
+// 生成・イベント登録・テーマ適用は content/index.js と同じ共通ライフサイクルに委譲。
 function ensurePanel() {
-  if (!S.panelEl) {
-    createPanel();
-    bindEvents();
-    applyFontSize();
-    applyTheme();
-  }
-  if (S.panelEl) {
-    S.panelEl.style.display = "";
-  }
+  return ensurePanelInitialized({ show: true });
 }
 
 // ===== メッセージリスナー登録 =====
@@ -56,8 +45,8 @@ function onRuntimeMessage(msg, sender, sendResponse) {
     return true;
   }
   if (msg.action === "ysForcePanel") {
-    ensurePanel();
-    if (S.panelEl) {
+    const panel = ensurePanel();
+    if (panel) {
       preloadTranscript();
     }
     sendResponse({ done: true });
@@ -112,8 +101,8 @@ function unregisterRuntimeListener() {
 registerRuntimeListener();
 
 // Phase 4-6: pagehide でリスナーを解放（MV3 Service Worker 再起動や拡張リロード
-// 後のゾンビリスナーを排除）。BFCache 復元時は navigation.js の bindStorageListener
-// 経路でリスナーが再登録される。
+// 後のゾンビリスナーを排除）。BFCache 復元時は event-bridge.js の
+// BFCACHE_RESTORED 購読でリスナーが再登録される。
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
   window.addEventListener("pagehide", unregisterRuntimeListener);
 }

@@ -19,11 +19,6 @@ import { callAI, abortCurrentStream } from "../../domain/ai.js";
 import { loadCachedSummary, applyCachedSummary } from "./tab-cache.js";
 import { abortChatStream } from "./chat.js";
 
-// tabs-ui.js / chat.js からの再エクスポート（呼び出し側の互換用）
-// B-2: bindEvents は tabs-events.js から直接 import する（循環依存回避）。
-export { updateTabUI, updateTabActive, renderTabContent };
-export { abortChatStream };
-
 // ===== タブ切り替え =====
 export async function switchTab(mode) {
   const tab = S.tabs[mode];

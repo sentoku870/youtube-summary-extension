@@ -11,34 +11,12 @@ const { sessionState } = require("../src/shared/state");
 const { uiState } = require("../src/content/ui/ui-state");
 const { setActiveVideoId } = require("../src/content/nav/video-state");
 
-// 依存モジュールをモック化（副作用として呼ばれる関数を吸収）
-jest.mock("../src/domain/ai.js", () => ({
-  abortCurrentStream: jest.fn()
-}));
+// ナビゲーション層は UI モジュールを直接 import しないため、
+// ロガーのみモック化してテストする。
 jest.mock("../src/shared/logger.js", () => ({
   createLogger: function () {
     return { log: jest.fn(), warn: jest.fn(), error: jest.fn() };
   }
-}));
-jest.mock("../src/content/ui/ui-summary.js", () => ({
-  clearSummaryContent: jest.fn()
-}));
-jest.mock("../src/content/ui/ui-progress.js", () => ({
-  hideProgress: jest.fn()
-}));
-jest.mock("../src/content/ui/tabs.js", () => ({
-  updateTabActive: jest.fn(),
-  applyButtonTitles: jest.fn()
-}));
-
-const mockBindStorageListener = jest.fn();
-jest.mock("../src/content/ui/storage-listener.js", () => ({
-  bindStorageListener: mockBindStorageListener
-}));
-
-jest.mock("../src/content/ui/chat.js", () => ({
-  abortChatStream: jest.fn(),
-  resetChatHistoryDom: jest.fn()
 }));
 
 // location をスタブ化
@@ -58,7 +36,6 @@ describe("navigation", () => {
     helpers.setWindowLocation({ href: "https://www.youtube.com/watch?v=test" });
     window.location.hash = "";
     jest.clearAllMocks();
-    mockBindStorageListener.mockClear();
   });
 
   afterEach(() => {
@@ -307,17 +284,17 @@ describe("navigation", () => {
       expect(onReinit).not.toHaveBeenCalled();
     });
 
-    // ★ B-1: BFCache 復元時、pagehide で外された chrome.storage.onChanged
-    // リスナーを再登録しないと、別タブでの設定変更が反映されない。
-    test("persisted=true 復元時に bindStorageListener が呼ばれて applyButtonTitles 監視が再開される", () => {
+    // B-1: BFCache 復元時は UI 層へイベントを通知し、storage listener の再登録は
+    // event-bridge.js 側で行う（navigation 層は UI を直接 import しない）。
+    test("persisted=true 復元時に BFCACHE_RESTORED イベントを emit する", () => {
       const onReinit = jest.fn();
-      mockBindStorageListener.mockClear();
+      const onBfcache = jest.fn();
+      on(INTERNAL_EVENTS.BFCACHE_RESTORED, onBfcache);
       nav.startNavigationDetection(onReinit);
       window.dispatchEvent(makePageShowEvent(true));
-      expect(mockBindStorageListener).toHaveBeenCalled();
-      // 引数には関数（applyButtonTitles または同等の callback）が渡される
-      const arg = mockBindStorageListener.mock.calls[0][0];
-      expect(typeof arg).toBe("function");
+      expect(onBfcache).toHaveBeenCalled();
+      expect(onBfcache.mock.calls[0][0].url).toContain("https://www.youtube.com/watch?v=test");
+      expect(onReinit).toHaveBeenCalled();
     });
   });
 
@@ -425,14 +402,12 @@ describe("navigation", () => {
       expect(sessionState._transcriptGen).toBe(genBefore + 1);
     });
 
-    test("連続 emit で lastInitTime がリセットされるため safeInit が再実行可能", () => {
+    test("連続 emit で onReinit が毎回呼ばれる", () => {
       const onReinit = jest.fn();
       nav.startNavigationDetection(onReinit);
 
       // activeVideoId を null のまま、200ms 未満で 2 回到着
       setActiveVideoId(null);
-      uiState.lastInitTime = Date.now();
-      uiState.initialized = true;
 
       const { emit } = require("../src/shared/event-bus");
       // 1 回目: videoId 変化 → activeVideoId が設定される
@@ -440,11 +415,8 @@ describe("navigation", () => {
       // 2 回目: 別のvideoId → 状態変化
       emit("nav:finish", { url: "https://www.youtube.com/watch?v=video2" });
 
-      // lastInitTime は handleNavigation 内で 0 にリセットされる
-      expect(uiState.lastInitTime).toBe(0);
-      // initialized も false にリセットされる (safeInit の入口ガードが外れる)
-      expect(uiState.initialized).toBe(false);
-      // 2 回とも onReinit が呼ばれる
+      // UI 初期化ガードのリセットは content/index.js の再初期化コールバック側で行う。
+      // navigation 層は毎回 onReinit を呼び出す。
       expect(onReinit).toHaveBeenCalledTimes(2);
     });
   });
@@ -502,25 +474,6 @@ describe("navigation", () => {
       const currentCalls = onReinit.mock.calls.length;
       jest.advanceTimersByTime(30000);
       expect(onReinit.mock.calls.length).toBe(currentCalls);
-    });
-  });
-
-  // ===== BFCache 復元時の bindStorageListener エラーハンドリング =====
-  describe("BFCache 復元の例外処理", () => {
-    test("bindStorageListener が throw してもクラッシュしない", () => {
-      const onReinit = jest.fn();
-      nav.startNavigationDetection(onReinit);
-      mockBindStorageListener.mockImplementationOnce(function () {
-        throw new Error("context invalidated");
-      });
-
-      function makePageShowEvent(persisted) {
-        const ev = new Event("pageshow");
-        Object.defineProperty(ev, "persisted", { value: persisted, configurable: true });
-        return ev;
-      }
-
-      expect(() => window.dispatchEvent(makePageShowEvent(true))).not.toThrow();
     });
   });
 });

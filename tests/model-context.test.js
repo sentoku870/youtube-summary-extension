@@ -9,7 +9,7 @@ const {
   resolveModelContextWindow,
   __resetModelContextCacheForTest
 } = require("../src/domain/model-context");
-const { K } = require("../src/infrastructure/storage-core");
+const { K } = require("../src/infrastructure/storage-keys");
 
 describe("model-context", () => {
   let db;

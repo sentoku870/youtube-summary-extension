@@ -17,7 +17,39 @@ function collectJsFiles(dir) {
   return results;
 }
 
+function extractRelativeImports(source) {
+  const specs = [];
+  const re = /(?:^|\n)\s*(?:import|export)\s+(?:[^'"]*?\s+from\s+)?["']([^"']+)["']/g;
+  let match;
+  while ((match = re.exec(source))) {
+    if (match[1].startsWith(".")) specs.push(match[1]);
+  }
+  return specs;
+}
+
 describe("アーキテクチャ境界", () => {
+  test("層境界: domain は content、content/nav は content/ui、shared は上位層を import しない", () => {
+    const violations = [];
+    for (const file of collectJsFiles(SRC)) {
+      const rel = path.relative(SRC, file).replace(/\\/g, "/");
+      const source = fs.readFileSync(file, "utf8");
+      for (const spec of extractRelativeImports(source)) {
+        const targetRel = path
+          .relative(SRC, path.resolve(path.dirname(file), spec))
+          .replace(/\\/g, "/");
+        const isViolation =
+          (rel.startsWith("domain/") && targetRel.startsWith("content/")) ||
+          (rel.startsWith("content/nav/") && targetRel.startsWith("content/ui/")) ||
+          (rel.startsWith("shared/") &&
+            /^(content|domain|options|popup|infrastructure)\//.test(targetRel));
+        if (isViolation) {
+          violations.push(rel + " -> " + targetRel);
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
   test("domain は UI 状態・content 層を直接参照しない", () => {
     const files = collectJsFiles(path.join(SRC, "domain"));
     const violations = [];

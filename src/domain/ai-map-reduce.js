@@ -6,7 +6,7 @@
 //  経由で UI 層に委譲する。
 // ============================================================
 import { callChatAPIStream } from "./api.js";
-import { MAX_CONCURRENCY, CHUNK_MAX_ATTEMPTS } from "../shared/constants.js";
+import { MAX_CONCURRENCY, CHUNK_MAX_ATTEMPTS, STREAM_THROTTLE_MS } from "../shared/constants.js";
 import { getUiAdapter } from "./ports.js";
 import { processSingleChunk } from "./ai-chunk.js";
 import { createRafThrottle } from "../shared/raf-throttle.js";
@@ -14,9 +14,6 @@ import { YsAbortError, YsTimeoutError } from "../infrastructure/errors.js";
 import { createLogger } from "../shared/logger.js";
 
 const log = createLogger("ai-map-reduce");
-
-// ストリーミング描画のスロットル間隔。ai.js と揃える。
-const STREAM_THROTTLE_MS = 60;
 
 const CHUNK_WORKER_PROMPT_SUFFIX = "\n\nこれは動画の一部分です。";
 

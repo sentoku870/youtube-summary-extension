@@ -10,9 +10,6 @@
 import { DOM_EVENTS, INTERNAL_EVENTS, emit, on } from "../../shared/event-bus.js";
 import { isYouTubeWatchPage } from "../../shared/youtube-url.js";
 import { createLogger } from "../../shared/logger.js";
-import { resetInitGuard } from "../ui/ui-state.js";
-import { applyButtonTitles } from "../ui/tabs-ui.js";
-import { bindStorageListener } from "../ui/storage-listener.js";
 import { handleNavigation, setSafeInit } from "./resetter.js";
 
 const log = createLogger("nav/detector");
@@ -67,17 +64,10 @@ function bindPageShowHandler() {
   window.addEventListener("pageshow", function (ev) {
     if (ev.persisted && isYouTubeWatchPage(location.href)) {
       log.log("BFCache から復元されました。再初期化します。");
-      resetInitGuard();
       handleNavigation();
-      // B-1: pagehide で chrome.storage.onChanged リスナーが解除されているため、
-      // 復元時に applyButtonTitles を呼んでボタン表示とストレージ監視を再有効化する。
-      // bindStorageListener は冪等 (内部で旧リスナーを removeListener する) なので
-      // 安全に再呼び出し可能。
-      try {
-        bindStorageListener(applyButtonTitles);
-      } catch (e) {
-        log.warn("BFCache 復元時の storage listener 再登録に失敗:", e);
-      }
+      // B-1: UI 層のストレージ監視再登録は event-bridge.js が購読して行う。
+      // ナビゲーション層は UI モジュールを直接 import しない。
+      emit(INTERNAL_EVENTS.BFCACHE_RESTORED, { url: location.href });
     }
   });
 }

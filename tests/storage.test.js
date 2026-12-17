@@ -1,6 +1,7 @@
 // tests/storage.test.js — ストレージ層の単体テスト
 const helpers = require("./__helpers__/index.cjs");
 const storageCore = require("../src/infrastructure/storage-core");
+const { K } = require("../src/infrastructure/storage-keys");
 const storageConfig = require("../src/infrastructure/storage-config");
 const storageCache = require("../src/infrastructure/storage-cache");
 const storage = Object.assign({}, storageCore, storageConfig, storageCache);
@@ -35,19 +36,19 @@ describe("storage-core: コンテキスト無効時の挙動", () => {
 
 describe("storage-core: K 定数", () => {
   test("全てのキー定数が定義されている", () => {
-    expect(storageCore.K.API_CONFIGS).toBe("apiConfigs");
-    expect(storageCore.K.PROMPT_PREFIX).toBe("prompt_");
-    expect(storageCore.K.BTN_TITLE_PREFIX).toBe("btnTitle_");
-    expect(storageCore.K.BTN_API_PREFIX).toBe("btnApiConfig_");
-    expect(storageCore.K.SUBTITLE_LANG).toBe("subtitleLang");
-    expect(storageCore.K.FONT_SIZE).toBe("fontSize");
-    expect(storageCore.K.PANEL_HEIGHT).toBe("panelHeight");
-    expect(storageCore.K.THEME).toBe("theme");
-    expect(storageCore.K.ENABLE_CHUNKING).toBe("enableChunking");
-    expect(storageCore.K.MODEL_CONTEXT_CACHE).toBe("modelContextCache");
-    expect(storageCore.K.LATEST_SUMMARY).toBe("latestSummary");
-    expect(storageCore.K.LATEST_CAPTIONS).toBe("latestCaptions");
-    expect(storageCore.K.SUMMARY_CACHE_PREFIX).toBe("summary_cache_");
+    expect(K.API_CONFIGS).toBe("apiConfigs");
+    expect(K.PROMPT_PREFIX).toBe("prompt_");
+    expect(K.BTN_TITLE_PREFIX).toBe("btnTitle_");
+    expect(K.BTN_API_PREFIX).toBe("btnApiConfig_");
+    expect(K.SUBTITLE_LANG).toBe("subtitleLang");
+    expect(K.FONT_SIZE).toBe("fontSize");
+    expect(K.PANEL_HEIGHT).toBe("panelHeight");
+    expect(K.THEME).toBe("theme");
+    expect(K.ENABLE_CHUNKING).toBe("enableChunking");
+    expect(K.MODEL_CONTEXT_CACHE).toBe("modelContextCache");
+    expect(K.LATEST_SUMMARY).toBe("latestSummary");
+    expect(K.LATEST_CAPTIONS).toBe("latestCaptions");
+    expect(K.SUMMARY_CACHE_PREFIX).toBe("summary_cache_");
   });
 });
 

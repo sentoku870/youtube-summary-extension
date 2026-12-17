@@ -42,7 +42,6 @@ helpers.installChromeMock();
 
 // モジュールをrequire
 require("../src/infrastructure/errors");
-require("../src/shared/utils");
 require("../src/infrastructure/storage-cache");
 require("../src/infrastructure/storage-core");
 

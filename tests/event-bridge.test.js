@@ -4,7 +4,8 @@ const { uiState: S } = require("../src/content/ui/ui-state");
 const { emit } = require("../src/shared/event-bus");
 const { INTERNAL_EVENTS } = require("../src/shared/event-bus");
 
-// panel.js / tabs.js / transcript.js をモック（重いチェーン回避）
+// panel.js / tabs.js / transcript.js / storage-listener.js をモック（重いチェーン回避）
+const mockBindStorageListener = jest.fn();
 jest.mock("../src/content/ui/panel.js", () => ({
   getEl: jest.fn(),
   enableAllButtons: jest.fn()
@@ -15,6 +16,9 @@ jest.mock("../src/content/ui/tabs.js", () => ({
 jest.mock("../src/content/ui/tabs-ui.js", () => ({
   applyButtonTitles: jest.fn()
 }));
+jest.mock("../src/content/ui/storage-listener.js", () => ({
+  bindStorageListener: mockBindStorageListener
+}));
 jest.mock("../src/domain/transcript.js", () => ({
   retryTranscript: jest.fn()
 }));
@@ -22,6 +26,7 @@ jest.mock("../src/domain/transcript.js", () => ({
 const { getEl, enableAllButtons } = require("../src/content/ui/panel");
 const { switchTab } = require("../src/content/ui/tabs");
 const { applyButtonTitles } = require("../src/content/ui/tabs-ui");
+const { bindStorageListener } = require("../src/content/ui/storage-listener");
 const { retryTranscript } = require("../src/domain/transcript");
 
 // event-bridge.js の import で on() が呼ばれる
@@ -126,6 +131,23 @@ describe("event-bridge", () => {
       S.activeTab = "summary";
       emit(INTERNAL_EVENTS.SUMMARY_RETRY_CLICKED, { activeTab: "" });
       expect(switchTab).not.toHaveBeenCalled();
+    });
+  });
+
+  // ===== BFCache 復元時のストレージ監視再登録 =====
+  describe("BFCACHE_RESTORED", () => {
+    test("bindStorageListener が applyButtonTitles 付きで再登録される", () => {
+      emit(INTERNAL_EVENTS.BFCACHE_RESTORED, { url: "https://www.youtube.com/watch?v=x" });
+      expect(bindStorageListener).toHaveBeenCalledWith(applyButtonTitles);
+    });
+
+    test("bindStorageListener が throw してもクラッシュしない", () => {
+      bindStorageListener.mockImplementationOnce(function () {
+        throw new Error("context invalidated");
+      });
+      expect(() =>
+        emit(INTERNAL_EVENTS.BFCACHE_RESTORED, { url: "https://www.youtube.com/watch?v=x" })
+      ).not.toThrow();
     });
   });
 });

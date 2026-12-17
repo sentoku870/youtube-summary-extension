@@ -8,10 +8,6 @@ import { createLogger } from "../shared/logger.js";
 
 const log = createLogger("storage-core");
 
-// 後方互換: 旧 import 経路 (storage-core から K) を維持する。
-// 新規コードは storage-keys.js から直接 import すること。
-export { K } from "./storage-keys.js";
-
 // ===== コンテキスト有効性チェック =====
 export function isExtensionContextValid() {
   try {
