@@ -51,3 +51,35 @@ jobs:
           test -f dist/manifest.json
           node -e "const m=require('./dist/manifest.json'); if(!m.version){process.exit(1)}"
           ls dist/src/shared/build-info.json >/dev/null
+
+  e2e:
+    name: E2E Smoke (real browser extension)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Use Node.js 22.23.0
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+
+      - name: Cache npm
+        uses: actions/cache@v5
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-node-${{ hashFiles('**/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-node-
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run E2E smoke
+        env:
+          PLAYWRIGHT_USE_BUNDLED: "1"
+        run: npm run test:e2e
