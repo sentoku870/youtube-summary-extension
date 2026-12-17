@@ -16,9 +16,6 @@ jest.mock("../src/options/options-models.js", () => ({
   initModelsTab: jest.fn(),
   renderModelList: jest.fn()
 }));
-jest.mock("../src/options/model-form.js", () => ({
-  initForm: jest.fn()
-}));
 
 const helpers = require("./__helpers__/index.cjs");
 helpers.installChromeMock();
@@ -26,10 +23,10 @@ helpers.installChromeMock();
 const buttonCard = require("../src/options/button-card");
 const optionsDisplay = require("../src/options/options-display");
 
-// options.js の DOMContentLoaded リスナーを即座に同期実行するため
-// DOMContentLoaded を発火させる。
+// options.js は window に DOMContentLoaded リスナーを登録するため、
+// window 側へ発火させる。
 function fireDomContentLoaded() {
-  document.dispatchEvent(new Event("DOMContentLoaded"));
+  window.dispatchEvent(new Event("DOMContentLoaded"));
 }
 
 describe("options.js: pagehide / beforeunload で未コミット保存をフラッシュ", () => {

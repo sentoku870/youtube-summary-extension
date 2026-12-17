@@ -219,6 +219,49 @@ describe("preloadTranscript", function () {
     // 3回リトライした
     expect(mockFetchYtTranscript).toHaveBeenCalledTimes(3);
   });
+
+  test("リトライ待機中に世代が変わると再試行せず終了し FAILED を emit しない", async function () {
+    mockLoadSubtitleLang.mockResolvedValue("auto");
+    mockFetchYtTranscript.mockRejectedValue(new Error("fail"));
+    jest.useFakeTimers();
+    try {
+      const p = preloadTranscript();
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      expect(mockFetchYtTranscript).toHaveBeenCalledTimes(1);
+      expect(jest.getTimerCount()).toBe(1);
+
+      mockSessionState._transcriptGen = 1;
+      await jest.advanceTimersByTimeAsync(1500);
+      await p;
+
+      expect(mockFetchYtTranscript).toHaveBeenCalledTimes(1);
+      expect(mockEmit).not.toHaveBeenCalledWith("TRANSCRIPT_FAILED", expect.anything());
+      expect(mockEmit).not.toHaveBeenCalledWith("TRANSCRIPT_READY", expect.anything());
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("全リトライ失敗後に世代が変わっていれば FAILED を emit しない", async function () {
+    mockLoadSubtitleLang.mockResolvedValue("auto");
+    let calls = 0;
+    mockFetchYtTranscript.mockImplementation(async function () {
+      calls++;
+      if (calls === 3) mockSessionState._transcriptGen = 1;
+      throw new Error("fail");
+    });
+    jest.useFakeTimers();
+    try {
+      const p = preloadTranscript();
+      await jest.runAllTimersAsync();
+      await p;
+
+      expect(mockFetchYtTranscript).toHaveBeenCalledTimes(3);
+      expect(mockEmit).not.toHaveBeenCalledWith("TRANSCRIPT_FAILED", expect.anything());
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
 
 // ===== retryTranscript =====
@@ -297,5 +340,21 @@ describe("世代カウンタによる古い結果の破棄", function () {
 
     expect(mockSessionState.transcriptReady).toBe(true);
     expect(mockSessionState.preloadedTranscript).toEqual({ all: ["fresh"] });
+  });
+
+  test("TRANSCRIPT_READY 発火中に世代が変わると preload 側で重複反映しない", async function () {
+    mockLoadSubtitleLang.mockResolvedValue("auto");
+    mockFetchYtTranscript.mockResolvedValue({ all: ["fresh"] });
+    mockEmit.mockImplementation(function (event) {
+      if (event === "TRANSCRIPT_READY") mockSessionState._transcriptGen = 1;
+    });
+
+    await preloadTranscript();
+
+    expect(mockEmit).toHaveBeenCalledTimes(1);
+    expect(mockEmit).toHaveBeenCalledWith("TRANSCRIPT_READY", {
+      transcript: { all: ["fresh"] }
+    });
+    expect(mockSessionState.transcriptReady).toBe(true);
   });
 });

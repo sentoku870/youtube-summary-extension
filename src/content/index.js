@@ -90,9 +90,11 @@ function doInit() {
 
 function init() {
   try {
-    if (doInit()) return;
+    doInit();
+    return true;
   } catch (e) {
     log.warn("doInit failed:", e);
+    return false;
   }
 }
 
@@ -102,7 +104,10 @@ export function safeInit() {
   const now = Date.now();
   if (now - uiState.lastInitTime < MIN_INIT_INTERVAL_MS) return;
   setUiState({ lastInitTime: now, initialized: true });
-  init();
+  if (!init()) {
+    // 初期化失敗時は次回の再試行を許可する
+    setUiState({ initialized: false });
+  }
 }
 
 // 初期化を ytd-app の準備完了まで待つ

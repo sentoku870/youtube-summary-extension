@@ -592,4 +592,68 @@ describe("fetchWithRetry", () => {
 
     expect(global.fetch).not.toHaveBeenCalled();
   });
+
+  test("HTTPリトライ待機中に外部 abort されたら即座に YsAbortError を投げる", async () => {
+    jest.useFakeTimers();
+    try {
+      global.fetch.mockResolvedValueOnce({ ok: false, status: 429 });
+      const external = new AbortController();
+      const promise = fetchWithRetry(
+        "https://api.test.com",
+        { headers: {}, body: "{}", signal: external.signal },
+        3
+      );
+      // fetch 完了 → バックオフ待機に入るまでマイクロタスクを進める
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+
+      external.abort();
+
+      await expect(promise).rejects.toBeInstanceOf(YsAbortError);
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("ネットワークエラー後のバックオフ待機中に外部 abort されたら即座に YsAbortError", async () => {
+    jest.useFakeTimers();
+    try {
+      global.fetch.mockRejectedValueOnce(new Error("network down"));
+      const external = new AbortController();
+      const promise = fetchWithRetry(
+        "https://api.test.com",
+        { headers: {}, body: "{}", signal: external.signal },
+        3
+      );
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+
+      external.abort();
+
+      await expect(promise).rejects.toBeInstanceOf(YsAbortError);
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("maxRetries が 0 の場合は fetch を呼ばず例外を投げる", async () => {
+    await expect(
+      fetchWithRetry("https://api.test.com", { headers: {}, body: "{}" }, 0)
+    ).rejects.toThrow("retries exhausted unexpectedly");
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  test("エラー本文の読み取りに失敗しても YsAPIError を投げる", async () => {
+    const response = {
+      ok: false,
+      status: 400,
+      statusText: "Bad Request",
+      text: jest.fn().mockRejectedValue(new Error("body stream broken"))
+    };
+    await expect(handleErrorResponse(response)).rejects.toBeInstanceOf(YsAPIError);
+  });
 });

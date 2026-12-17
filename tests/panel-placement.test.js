@@ -228,13 +228,24 @@ describe("panel.js パネル配置 (placement)", () => {
       await jest.runAllTimersAsync();
       jest.useRealTimers();
 
-      // 直接 DOM 操作で発火条件を再現（副作用がないこと）
       const panel = S.panelEl;
-      panel.classList.add("hidden");
-      await new Promise(function (r) {
-        setTimeout(r, 10);
-      });
-      expect(panel.classList.contains("hidden")).toBe(false);
+      const OriginalObserver = global.MutationObserver;
+      let watchObserverCreations = 0;
+      global.MutationObserver = class extends OriginalObserver {
+        observe(target, options) {
+          if (target === panel && options && options.attributeFilter) {
+            watchObserverCreations++;
+          }
+          return super.observe(target, options);
+        }
+      };
+      try {
+        const { placePanel } = require("../src/content/ui/panel-placement");
+        await Promise.all([placePanel(panel, 50), placePanel(panel, 50)]);
+        expect(watchObserverCreations).toBe(0);
+      } finally {
+        global.MutationObserver = OriginalObserver;
+      }
     });
 
     test("createPanel 後の panel には .hidden / hidden 属性は無い", async () => {

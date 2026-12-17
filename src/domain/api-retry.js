@@ -99,10 +99,13 @@ export async function fetchWithRetry(url, options, maxRetries) {
   // 場合に setTimeout のコールバックが後で走って resolve し、次の試行に進む
   // 競合を防ぐ。
   let backoffTimerId = null;
+  let backoffResolve = null;
   const sleep = function (ms) {
     return new Promise(function (resolve) {
+      backoffResolve = resolve;
       backoffTimerId = setTimeout(function () {
         backoffTimerId = null;
+        backoffResolve = null;
         resolve();
       }, ms);
     });
@@ -111,6 +114,11 @@ export async function fetchWithRetry(url, options, maxRetries) {
     if (backoffTimerId !== null) {
       clearTimeout(backoffTimerId);
       backoffTimerId = null;
+    }
+    if (backoffResolve) {
+      const resolve = backoffResolve;
+      backoffResolve = null;
+      resolve();
     }
   };
   // 外部 signal が abort されたらバックオフ待機を即座に打ち切る

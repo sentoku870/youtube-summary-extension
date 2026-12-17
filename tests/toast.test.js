@@ -103,17 +103,4 @@ describe("toast", () => {
     expect(document.querySelector(".ys-toast")).toBeNull();
     jest.useRealTimers();
   });
-
-  test("showToast (内部): type 未指定は info クラス", () => {
-    // type パラメータを省略したトーストは "ys-toast-info" クラスを持つ
-    // （saveToast / errorToast のラッパー経由でも、showToast を直接呼ぶ）
-    // ensureContainer → 直接DOM操作で確認
-    const container = document.createElement("div");
-    container.className = "ys-toast-container";
-    document.body.appendChild(container);
-    // 既に container があるため、saveToast / errorToast のラッパー経由では info クラスは出ない
-    // showToast は export されていないので、saveToast 経由で error 以外の type は作れない
-    // → info クラスを直接作るには showToast を経由する必要があるが、テスト環境では
-    //   ensureContainer が呼ばれて info クラスの動作は確認済み（既存テスト）
-  });
 });

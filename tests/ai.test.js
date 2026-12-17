@@ -866,10 +866,9 @@ describe("callAI", () => {
     expect(tab.content).toBe("統合結果");
   });
 
-  // ★ A5: タイムアウト発火時に sessionState.abortController.abort() が呼ばれて
-  // worker / merge が止まることを検証。ai.js 側のラッパーが controller を
-  // 受け取って abort する責務を持つ。
-  test("Map-Reduce 中のタイムアウト発火で sessionState.abortController が abort される", async () => {
+  // ★ A5: 実行中に controller が手動 abort された際、worker 側 signal へ
+  // 中断が伝播し showError なしで false になることを検証。
+  test("Map-Reduce 実行中の手動 abort で sessionState.abortController が中断される", async () => {
     setupState(U, S, {
       all: ["あ".repeat(3000)], // 大容量 → Map-Reduce
       allTimestamps: []
@@ -927,6 +926,105 @@ describe("callAI", () => {
     expect(YsUI.showError).not.toHaveBeenCalled();
     // chunk 側 signal も abort 伝播している
     expect(chunkAbortObserved).toBe(true);
+  });
+
+  test("単一ストリームのタイムアウトで controller が timeout 理由で abort される", async () => {
+    setupState(U, S, {
+      all: ["あ".repeat(500)],
+      allTimestamps: []
+    });
+    setupConfigStorage(chrome);
+    let observedSignal = null;
+    callChatAPIStream.mockImplementation(function (_m, _c, _onChunk, _onDone, signal) {
+      observedSignal = signal;
+      return new Promise(function () {});
+    });
+
+    jest.useFakeTimers();
+    try {
+      const p = callAI("summary", false);
+      for (let i = 0; i < 100 && !observedSignal; i++) await Promise.resolve();
+      expect(observedSignal).not.toBeNull();
+      const controller = S.abortController;
+      expect(controller).not.toBeNull();
+
+      jest.advanceTimersByTime(180000);
+      await expect(p).resolves.toBe(false);
+
+      expect(controller.signal.aborted).toBe(true);
+      expect(controller.signal.reason).toBe("timeout");
+      expect(observedSignal.aborted).toBe(true);
+      expect(YsUI.showError).not.toHaveBeenCalled();
+      expect(S.abortController).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("Map-Reduce のチャンク処理タイムアウトで controller が timeout 理由で abort される", async () => {
+    setupState(U, S, {
+      all: ["あ".repeat(2000)],
+      allTimestamps: []
+    });
+    setupConfigStorage(chrome, { enableChunking: true });
+    let observedSignal = null;
+    callChatAPINonStream.mockImplementation(function (_m, _c, signal) {
+      observedSignal = signal;
+      return new Promise(function () {});
+    });
+
+    jest.useFakeTimers();
+    try {
+      const p = callAI("summary", false);
+      for (let i = 0; i < 100 && !observedSignal; i++) await Promise.resolve();
+      expect(observedSignal).not.toBeNull();
+      const controller = S.abortController;
+      expect(controller).not.toBeNull();
+
+      jest.advanceTimersByTime(180000);
+      await expect(p).resolves.toBe(false);
+
+      expect(controller.signal.aborted).toBe(true);
+      expect(controller.signal.reason).toBe("timeout");
+      expect(observedSignal.aborted).toBe(true);
+      expect(YsUI.showError).not.toHaveBeenCalled();
+      expect(S.abortController).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("Map-Reduce の統合タイムアウトで controller が abort される", async () => {
+    setupState(U, S, {
+      all: ["あ".repeat(2000)],
+      allTimestamps: []
+    });
+    setupConfigStorage(chrome, { enableChunking: true });
+    callChatAPINonStream.mockResolvedValue("部分要約");
+    let mergeSignal = null;
+    callChatAPIStream.mockImplementation(function (_m, _c, _onChunk, _onDone, signal) {
+      mergeSignal = signal;
+      return new Promise(function () {});
+    });
+
+    jest.useFakeTimers();
+    try {
+      const p = callAI("summary", false);
+      for (let i = 0; i < 100 && !mergeSignal; i++) await Promise.resolve();
+      expect(mergeSignal).not.toBeNull();
+      const controller = S.abortController;
+      expect(controller).not.toBeNull();
+
+      jest.advanceTimersByTime(180000);
+      await expect(p).resolves.toBe(false);
+
+      expect(controller.signal.aborted).toBe(true);
+      expect(mergeSignal.aborted).toBe(true);
+      expect(YsUI.showError).not.toHaveBeenCalled();
+      expect(S.abortController).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test("allTimestamps がある字幕: formatTranscriptWithTimestamps 経路で処理", async () => {

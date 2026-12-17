@@ -284,11 +284,10 @@ describe("model-form", () => {
       expect(isFormOpen()).toBe(false);
     });
 
-    test("openFormForNew 後は true", () => {
+    test("openFormForNew は hidden 表示状態を変更しない", () => {
       openFormForNew();
-      // フォームを開くだけでは hidden=false にならない（DOM に表示されるが hidden フラグは true のまま）
-      // 実装上、openFormForNew は hidden を変更しない
-      // → 実際には attachFormToCard / attachFormAsNew が hidden=false にする
+      // フォームの表示制御は model-card 側 (attachFormAsNew / attachFormToCard) の責務
+      expect(isFormOpen()).toBe(false);
     });
 
     test("DOM に formContainer が存在しない場合は false", () => {
@@ -388,13 +387,9 @@ describe("model-form", () => {
       expect(errEl.textContent).toBe("ラベル名を入力してください");
     });
 
-    test("未知の errorKey の場合デフォルトメッセージ", () => {
-      // 内部的に VALIDATION_ERRORS にないキーに対応する場合の fallback
-      // 実装上は API_KEY / API_URL / API_MODEL / LABEL / EXTRA_PARAMS_JSON の5つのみ
-      // ただしメッセージマップにない場合のフォールバックを間接的に確認
+    test("有効な入力ではエラーメッセージが表示されない", () => {
       setFormValues({ label: "L", apiKey: "k", apiUrl: "https://x.com", apiModel: "m" });
       click("saveConfigBtn");
-      // 正常に保存され、エラーは出ない
       const errEl = document.getElementById("apiFormError");
       expect(errEl.textContent).toBe("");
     });

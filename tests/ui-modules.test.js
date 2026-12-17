@@ -333,6 +333,7 @@ describe("ui-chat", () => {
   } = require("../src/content/ui/ui-chat");
   const { getEl } = require("../src/content/ui/panel");
   const { linkTimestamps } = require("../src/content/ui/timestamp-link");
+  const { setMarkdown } = require("../src/content/ui/markdown-render");
 
   beforeEach(() => {
     helpers.clearBody();
@@ -340,6 +341,7 @@ describe("ui-chat", () => {
       return document.querySelector(id);
     });
     linkTimestamps.mockClear();
+    setMarkdown.mockClear();
   });
 
   describe("appendChatMessage", () => {
@@ -434,7 +436,8 @@ describe("ui-chat", () => {
       const body = document.createElement("div");
       body.textContent = "old";
       updateChatMessageBody(body, "new");
-      // setMarkdown は markdown.js のモックが必要
+      expect(setMarkdown).toHaveBeenCalledWith(body, "new");
+      expect(linkTimestamps).toHaveBeenCalledWith(body);
     });
   });
 

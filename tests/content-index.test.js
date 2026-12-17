@@ -151,21 +151,27 @@ describe("content/index.js — エントリポイント", () => {
       expect(panel.createPanel).not.toHaveBeenCalled();
     });
 
-    test("createPanel が throw してもクラッシュしない", async () => {
+    test("createPanel が throw してもクラッシュせず再試行可能な状態に戻す", async () => {
       const safeInit = getSafeInit();
       const { uiState: uiStateRef } = require("../src/content/ui/ui-state");
       uiStateRef.initialized = false;
       uiStateRef.lastInitTime = 0;
       uiStateRef.panelEl = null;
       const panel = require("../src/content/ui/panel");
+      panel.createPanel.mockClear();
       panel.createPanel.mockImplementationOnce(function () {
         throw new Error("boom");
       });
 
-      // safeInit は throw せず Promise を返す（内部で catch される）
-      // 戻り値は throw 前段で false がセット済みなので何でもよい
-      await safeInit();
-      // クラッシュしなかったことだけ確認
+      expect(() => safeInit()).not.toThrow();
+      expect(panel.createPanel).toHaveBeenCalledTimes(1);
+      expect(uiStateRef.initialized).toBe(false);
+
+      // クールダウン経過後は再試行できる
+      uiStateRef.lastInitTime = Date.now() - 600;
+      safeInit();
+      expect(panel.createPanel).toHaveBeenCalledTimes(2);
+      expect(uiStateRef.initialized).toBe(true);
     });
 
     // N-5: MIN_INIT_INTERVAL_MS を 500ms に短縮。BFCache 復元直後の
@@ -196,6 +202,66 @@ describe("content/index.js — エントリポイント", () => {
       await safeInit();
 
       expect(panel.createPanel).not.toHaveBeenCalled();
+    });
+  });
+
+  // ===== Port/Adapter 実装（index.js が注入する UI ブリッジ） =====
+  describe("Port/Adapter の実装", () => {
+    function getAdapter() {
+      return ports.getUiAdapter();
+    }
+
+    test("getSummaryTextEl は #ys-summaryText を返す / 無ければ null", () => {
+      const el = document.createElement("div");
+      const panel = require("../src/content/ui/panel");
+      panel.getEl.mockImplementation(function (sel) {
+        return sel === "#ys-summaryText" ? el : null;
+      });
+      expect(getAdapter().getSummaryTextEl()).toBe(el);
+
+      panel.getEl.mockReturnValue(null);
+      expect(getAdapter().getSummaryTextEl()).toBeNull();
+    });
+
+    test("renderSummaryChunk は取得した要素に Markdown を描画する", () => {
+      const el = document.createElement("div");
+      const panel = require("../src/content/ui/panel");
+      panel.getEl.mockImplementation(function (sel) {
+        return sel === "#ys-summaryText" ? el : null;
+      });
+
+      getAdapter().renderSummaryChunk("**太字** テキスト");
+
+      expect(el.innerHTML).toContain("<strong>太字</strong>");
+      expect(el.textContent).toContain("太字 テキスト");
+    });
+
+    test("renderSummaryChunk は要素が無くても例外を投げない", () => {
+      const panel = require("../src/content/ui/panel");
+      panel.getEl.mockReturnValue(null);
+      expect(() => getAdapter().renderSummaryChunk("text")).not.toThrow();
+    });
+
+    test("linkTimestampsIn は取得した要素のタイムスタンプをリンク化する", () => {
+      const el = document.createElement("div");
+      el.textContent = "見どころ [01:23] です";
+      const panel = require("../src/content/ui/panel");
+      panel.getEl.mockImplementation(function (sel) {
+        return sel === "#ys-summaryText" ? el : null;
+      });
+
+      getAdapter().linkTimestampsIn();
+
+      const link = el.querySelector("a.ys-timestamp-link");
+      expect(link).not.toBeNull();
+      expect(link.getAttribute("data-seek")).toBe("83");
+      expect(link.textContent).toBe("[01:23]");
+    });
+
+    test("linkTimestampsIn は要素が無くても例外を投げない", () => {
+      const panel = require("../src/content/ui/panel");
+      panel.getEl.mockReturnValue(null);
+      expect(() => getAdapter().linkTimestampsIn()).not.toThrow();
     });
   });
 

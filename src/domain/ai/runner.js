@@ -236,6 +236,7 @@ export async function runSummary(ctx, controller, signal, summaryTextEl) {
     }
     throw e;
   });
+  workerTimeoutAbort.catch(function () {});
   // merge 段階では独立したタイムアウトを使う。workerTimeout は worker 終了時点で
   // 既に settle 済みのため、merge に流用すると制限時間内に merge を停止できない。
   const mergeTimeout = createTimeoutPromise();
@@ -249,6 +250,9 @@ export async function runSummary(ctx, controller, signal, summaryTextEl) {
     }
     throw e;
   });
+  // worker 段階でタイムアウトした場合は merge 段階に到達せず消費されないため、
+  // 未処理 Promise rejection にならないようハンドラを付けておく。
+  mergeTimeoutAbort.catch(function () {});
   let accumulated;
   try {
     accumulated = await processMapReduce(

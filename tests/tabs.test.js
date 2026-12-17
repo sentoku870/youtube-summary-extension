@@ -744,14 +744,12 @@ describe("tabs", () => {
     });
 
     test("chatInput input で高さ自動調整イベントがバインド", () => {
-      // 内部関数 resetChatInputHeight は getComputedStyle を使うため
-      // 直接検証はせず、bindEvents 後に input イベント発火で例外が出ないか確認
       bindEvents();
       const chatInput = getEl("#ys-chatInput");
+      chatInput.style.maxHeight = "100px";
       Object.defineProperty(chatInput, "scrollHeight", { value: 50, configurable: true });
-      // getComputedStyle は jsdom で "0px" を返すので parseFloat で 0 になる → Math.min で 0
       chatInput.dispatchEvent(new Event("input", { bubbles: true, cancelable: true }));
-      // エラーなく完了
+      expect(chatInput.style.height).toBe("50px");
     });
 
     test("chatClearBtn click で先頭3件を保持してクリア", () => {
@@ -886,9 +884,9 @@ describe("tabs", () => {
       listener({ prompt_customB: {} });
       jest.advanceTimersByTime(100);
       // この時点で初回のタイマはキャンセルされ、2回目のタイマが走る
+      expect(tabsUi.applyButtonTitles).not.toHaveBeenCalled();
       jest.advanceTimersByTime(100);
-      // applyButtonTitles (applyButtonTitles 内で updateTabUI が呼ばれる) は
-      // 1 回のはず
+      expect(tabsUi.applyButtonTitles).toHaveBeenCalledTimes(1);
       jest.useRealTimers();
     });
   });
@@ -952,6 +950,7 @@ describe("tabs", () => {
         })
       );
       S.tabs.summary.generated = false;
+      S.tabs.summary.content = "古いコンテンツ";
       S.activeTab = null;
       // switchTab を await せず開始
       const p1 = switchTab("summary");
@@ -960,8 +959,10 @@ describe("tabs", () => {
       // キャッシュを解決
       resolveCache({ content: "x", modelLabel: "m", transcriptCount: 0 });
       await p1;
-      // 古い呼び出しなので content は反映されない
-      // （実装上、myGen !== sessionState._switchGen で return）
+      // 古い呼び出しなので content は反映されず、AI も呼ばれない
+      expect(S.tabs.summary.content).toBe("古いコンテンツ");
+      expect(S.tabs.summary.generated).toBe(false);
+      expect(ai.callAI).not.toHaveBeenCalled();
     });
 
     test("saveSummaryCache 失敗時も動作は継続する（warn ログ）", async () => {
