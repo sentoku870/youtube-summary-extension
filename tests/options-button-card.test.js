@@ -246,8 +246,7 @@ describe("button-card", () => {
       input.value = "OK";
       fireInput(input);
       jest.advanceTimersByTime(350);
-      await Promise.resolve();
-      await Promise.resolve();
+      await helpers.flushPromises();
       const indicator = document.getElementById("buttonsAutoSaveStatus");
       expect(indicator.classList.contains("saved")).toBe(true);
       expect(indicator.textContent).toContain("自動保存しました");

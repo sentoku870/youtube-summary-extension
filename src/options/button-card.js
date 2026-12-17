@@ -6,8 +6,6 @@
 //  B-4: 自動保存ロジックを ui/auto-save.js の createAutoSave に委譲し、
 //       インジケータ表示とデバウンスを共通化。
 // ============================================================
-import { get, set } from "../infrastructure/storage-core.js";
-import { K } from "../infrastructure/storage-keys.js";
 import {
   getDefaultPrompt,
   loadButtonTitle,
@@ -17,6 +15,8 @@ import { saveToast } from "./ui/toast.js";
 import { promptKey, btnTitleKey, btnApiConfigKey } from "./options-logic.js";
 import { createAutoSave } from "./ui/auto-save.js";
 import { el } from "./options-shared.js";
+import { loadApiConfigs } from "./api-config-repository.js";
+import { loadPrompt, saveButtonSettings } from "./options-settings-repository.js";
 
 const DEBOUNCE_MS = 300;
 const BUTTON_KEYS = ["summary", "customA", "customB"];
@@ -141,7 +141,7 @@ async function loadInitialValues(refs) {
     const r = refs[key];
     if (!r) continue;
     const title = await loadButtonTitle(key);
-    const prompt = (await get(promptKey(key))) || getDefaultPrompt(key);
+    const prompt = (await loadPrompt(key)) || getDefaultPrompt(key);
     const modelId = await loadBtnApiConfigId(key);
     if (r.inputTitle) r.inputTitle.value = title || "";
     if (r.taPrompt) r.taPrompt.value = prompt || "";
@@ -151,7 +151,7 @@ async function loadInitialValues(refs) {
 }
 
 export async function refreshButtonModelSelects() {
-  const configs = (await get(K.API_CONFIGS)) || [];
+  const configs = await loadApiConfigs();
   BUTTON_KEYS.forEach(function (key) {
     const sel = document.getElementById("btnApiConfig_" + key);
     if (!sel) return;
@@ -186,7 +186,7 @@ export function initButtonCards() {
     debounceMs: DEBOUNCE_MS,
     indicatorId: "buttonsAutoSaveStatus",
     save: async function () {
-      await set(collectButtonsPayload());
+      await saveButtonSettings(collectButtonsPayload());
       updateAllWarnVisibility();
     },
     onError: function (msg) {

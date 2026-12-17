@@ -4,7 +4,6 @@
 //  旧「すべて保存」ボタンは廃止（自動保存に移行）。
 //  B-3: options-buttons.js を廃止し button-card.js から直接 import。
 // ============================================================
-import { getAll } from "../infrastructure/storage-core.js";
 import { K } from "../infrastructure/storage-keys.js";
 import { initModelsTab, renderModelList } from "./options-models.js";
 import { initButtonCards, refreshButtonModelSelects, flushAllSaves } from "./button-card.js";
@@ -14,7 +13,7 @@ import {
   syncPresets,
   flushDisplaySaves
 } from "./options-display.js";
-import { initForm } from "./model-form.js";
+import { loadAllSettings } from "./options-settings-repository.js";
 import { getAppVersion, getAppBuildDate } from "../shared/version.js";
 
 // ボタンタブ初期化ガード（旧 options-buttons.js の責務を吸収）
@@ -98,7 +97,7 @@ function initTabKeyboardNav() {
 
 // ===== 初期表示（保存済み設定値を各フォームへ） =====
 async function loadInitialSettings() {
-  const result = await getAll();
+  const result = await loadAllSettings();
 
   // 表示設定
   if (result[K.THEME]) {
@@ -148,7 +147,6 @@ window.addEventListener("DOMContentLoaded", async function () {
   initTabKeyboardNav();
   // モデル管理タブ（フォーム DOM を含む）を最初に初期化
   initModelsTab();
-  initForm();
   initButtonsTab();
   initDisplayTab();
   await loadInitialSettings();

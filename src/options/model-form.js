@@ -3,9 +3,9 @@
 //  インライン展開フォームの 値管理・保存 を担当。
 //  DOM 構築は model-form-dom.js、配置は model-card.js に委譲。
 //  Phase C-3: DOM 構築ロジックを model-form-dom.js に分離。
+//  P2-2: 永続化を repository、状態を controller インスタンスへ分離。
 // ============================================================
-import { get, set } from "../infrastructure/storage-core.js";
-import { K } from "../infrastructure/storage-keys.js";
+import * as apiConfigRepository from "./api-config-repository.js";
 import { validateFormValues, VALIDATION_ERRORS, buildConfig, generateId } from "./options-logic.js";
 import { getVal, setVal } from "./options-shared.js";
 import { saveToast, errorToast } from "./ui/toast.js";
@@ -23,11 +23,6 @@ VALIDATION_MESSAGES[VALIDATION_ERRORS.CONTEXT_WINDOW] =
   "Context Window は1以上の整数で入力してください";
 VALIDATION_MESSAGES[VALIDATION_ERRORS.MAX_TOKENS] =
   "Max Tokens は Context Window の 80% 未満にしてください";
-
-// ===== 状態 =====
-let editingId = null; // null = 新規作成, string = 編集モード（既存 id）
-let onAfterSave = null;
-let isInitialized = false;
 
 function showFormError(msg) {
   const errEl = document.getElementById("apiFormError");
@@ -86,110 +81,118 @@ function fillFormFromConfig(c) {
   setVal("extraParams", c.extraParams || "");
 }
 
-// ===== 公開 API: フォームを初期化（DOM 生成 + イベント登録） =====
-export function initForm() {
-  if (isInitialized) return;
-  isInitialized = true;
-  const host = document.getElementById("tab-models");
-  if (!host) return;
-  const formDom = buildFormDom();
-  host.appendChild(formDom);
+export function createModelFormController(deps) {
+  const options = deps || {};
+  const repository = options.repository || apiConfigRepository;
+  const toast = options.toast || { saveToast: saveToast, errorToast: errorToast };
 
-  bindFormEvents();
-}
+  let editingId = null; // null = 新規作成, string = 編集モード（既存 id）
+  let onAfterSave = null;
+  let isInitialized = false;
 
-// ===== 内部イベント登録 =====
-function bindFormEvents() {
-  const saveBtn = document.getElementById("saveConfigBtn");
-  const cancelBtn = document.getElementById("cancelEditBtn");
-  const dupBtn = document.getElementById("duplicateConfigBtn");
-  if (saveBtn) saveBtn.addEventListener("click", handleSave);
-  if (cancelBtn) cancelBtn.addEventListener("click", handleCancel);
-  if (dupBtn) dupBtn.addEventListener("click", handleDuplicate);
-}
-
-// ===== 公開: フォームを新規モードで開く =====
-export function openFormForNew() {
-  editingId = null;
-  clearForm();
-  setFormTitle("🔑 新規モデルを追加");
-  setSaveButtonText("✓ 登録する");
-  setDuplicateVisible(false);
-}
-
-// ===== 公開: フォームを編集モードで開く =====
-export async function openFormForEdit(id) {
-  const configs = (await get(K.API_CONFIGS)) || [];
-  const config = configs.find(function (c) {
-    return c.id === id;
-  });
-  if (!config) return;
-  editingId = id;
-  fillFormFromConfig(config);
-  setFormTitle("✏️ 編集中: " + (config.label || "（無名）"));
-  setSaveButtonText("✓ 変更を保存");
-  setDuplicateVisible(true);
-  showFormError("");
-}
-
-// ===== ハンドラ =====
-async function handleSave() {
-  const values = readFormValues();
-  const config = buildConfig(values);
-  const result = validateFormValues(config);
-  if (!result.valid) {
-    showFormError(VALIDATION_MESSAGES[result.errorKey] || "入力内容を確認してください");
-    return;
+  function bindFormEvents() {
+    const saveBtn = document.getElementById("saveConfigBtn");
+    const cancelBtn = document.getElementById("cancelEditBtn");
+    const dupBtn = document.getElementById("duplicateConfigBtn");
+    if (saveBtn) saveBtn.addEventListener("click", handleSave);
+    if (cancelBtn) cancelBtn.addEventListener("click", handleCancel);
+    if (dupBtn) dupBtn.addEventListener("click", handleDuplicate);
   }
-  showFormError("");
-  const configs = (await get(K.API_CONFIGS)) || [];
-  if (editingId) {
-    const idx = configs.findIndex(function (c) {
-      return c.id === editingId;
-    });
-    if (idx === -1) {
-      errorToast("対象の設定が見つかりません");
+
+  async function handleSave() {
+    const values = readFormValues();
+    const config = buildConfig(values);
+    const result = validateFormValues(config);
+    if (!result.valid) {
+      showFormError(VALIDATION_MESSAGES[result.errorKey] || "入力内容を確認してください");
       return;
     }
-    Object.assign(configs[idx], config);
-    await set({ [K.API_CONFIGS]: configs });
-    saveToast("✓ 変更を保存しました");
-  } else {
+    showFormError("");
+    if (editingId) {
+      const updated = await repository.updateApiConfig(editingId, config);
+      if (!updated) {
+        toast.errorToast("対象の設定が見つかりません");
+        return;
+      }
+      toast.saveToast("✓ 変更を保存しました");
+    } else {
+      config.id = generateId();
+      await repository.addApiConfig(config);
+      toast.saveToast("✓ 新規登録しました");
+    }
+    editingId = null;
+    clearForm();
+    if (onAfterSave) onAfterSave();
+  }
+
+  async function handleDuplicate() {
+    const values = readFormValues();
+    const config = buildConfig(values);
+    const result = validateFormValues(config);
+    if (!result.valid) {
+      showFormError(VALIDATION_MESSAGES[result.errorKey] || "入力内容を確認してください");
+      return;
+    }
+    showFormError("");
     config.id = generateId();
-    configs.push(config);
-    await set({ [K.API_CONFIGS]: configs });
-    saveToast("✓ 新規登録しました");
+    await repository.addApiConfig(config);
+    toast.saveToast("✓ 複製として保存しました");
+    editingId = null;
+    clearForm();
+    if (onAfterSave) onAfterSave();
   }
-  editingId = null;
-  clearForm();
-  if (onAfterSave) onAfterSave();
-}
 
-async function handleDuplicate() {
-  const values = readFormValues();
-  const config = buildConfig(values);
-  const result = validateFormValues(config);
-  if (!result.valid) {
-    showFormError(VALIDATION_MESSAGES[result.errorKey] || "入力内容を確認してください");
-    return;
+  function handleCancel() {
+    editingId = null;
+    clearForm();
+    if (onAfterSave) onAfterSave();
   }
-  showFormError("");
-  const configs = (await get(K.API_CONFIGS)) || [];
-  config.id = generateId();
-  configs.push(config);
-  await set({ [K.API_CONFIGS]: configs });
-  saveToast("✓ 複製として保存しました");
-  editingId = null;
-  clearForm();
-  if (onAfterSave) onAfterSave();
+
+  function initForm() {
+    if (isInitialized) return;
+    isInitialized = true;
+    const host = document.getElementById("tab-models");
+    if (!host) return;
+    const formDom = buildFormDom();
+    host.appendChild(formDom);
+
+    bindFormEvents();
+  }
+
+  function openFormForNew() {
+    editingId = null;
+    clearForm();
+    setFormTitle("🔑 新規モデルを追加");
+    setSaveButtonText("✓ 登録する");
+    setDuplicateVisible(false);
+  }
+
+  async function openFormForEdit(id) {
+    const config = await repository.findApiConfig(id);
+    if (!config) return;
+    editingId = id;
+    fillFormFromConfig(config);
+    setFormTitle("✏️ 編集中: " + (config.label || "（無名）"));
+    setSaveButtonText("✓ 変更を保存");
+    setDuplicateVisible(true);
+    showFormError("");
+  }
+
+  function setOnAfterSave(fn) {
+    onAfterSave = fn;
+  }
+
+  return {
+    initForm: initForm,
+    openFormForNew: openFormForNew,
+    openFormForEdit: openFormForEdit,
+    setOnAfterSave: setOnAfterSave
+  };
 }
 
-function handleCancel() {
-  editingId = null;
-  clearForm();
-  if (onAfterSave) onAfterSave();
-}
+const defaultController = createModelFormController();
 
-export function setOnAfterSave(fn) {
-  onAfterSave = fn;
-}
+export const initForm = defaultController.initForm;
+export const openFormForNew = defaultController.openFormForNew;
+export const openFormForEdit = defaultController.openFormForEdit;
+export const setOnAfterSave = defaultController.setOnAfterSave;

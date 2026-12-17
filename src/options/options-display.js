@@ -7,12 +7,12 @@
 //  全項目 change/input 時にデバウンス（300ms）で chrome.storage に保存。
 //  B-4: 自動保存ロジックを ui/auto-save.js の createAutoSave ヘルパに委譲。
 // ============================================================
-import { set } from "../infrastructure/storage-core.js";
 import { K } from "../infrastructure/storage-keys.js";
 import { saveToast } from "./ui/toast.js";
 import { getAppVersion, getAppBuildDate, getAppGitCommit } from "../shared/version.js";
 import { createAutoSave } from "./ui/auto-save.js";
 import { el } from "./options-shared.js";
+import { saveDisplaySettings } from "./options-settings-repository.js";
 
 const FONT_SIZE_PRESETS = [13, 14, 15, 16, 17, 18, 19, 20];
 const PANEL_HEIGHT_PRESETS = [
@@ -177,7 +177,7 @@ export function initDisplayTab() {
   saver = createAutoSave({
     indicatorId: "displayAutoSaveStatus",
     save: async function () {
-      await set(collectDisplayPayload());
+      await saveDisplaySettings(collectDisplayPayload());
     },
     onError: function (msg) {
       saveToast("✗ 保存に失敗: " + msg);
