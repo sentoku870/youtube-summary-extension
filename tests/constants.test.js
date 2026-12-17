@@ -3,81 +3,41 @@
 const constants = require("../src/shared/constants");
 
 describe("src/shared/constants", () => {
-  // ===== API 関連 =====
-  describe("API 関連", () => {
-    test("API_TIMEOUT_MS = 30000", () => {
-      expect(constants.API_TIMEOUT_MS).toBe(30000);
-    });
-
-    test("API_MAX_RETRIES_STREAM = 3", () => {
-      expect(constants.API_MAX_RETRIES_STREAM).toBe(3);
-    });
-
-    test("API_MAX_RETRIES_NONSTREAM = 2", () => {
-      expect(constants.API_MAX_RETRIES_NONSTREAM).toBe(2);
-    });
-
-    test("API_RETRY_BASE_WAIT_MS = 1500", () => {
-      expect(constants.API_RETRY_BASE_WAIT_MS).toBe(1500);
-    });
-
-    test("API_RETRY_NET_BASE_WAIT_MS = 1000", () => {
-      expect(constants.API_RETRY_NET_BASE_WAIT_MS).toBe(1000);
-    });
-  });
-
-  // ===== 全体処理タイムアウト =====
-  describe("全体処理タイムアウト", () => {
-    test("GLOBAL_TIMEOUT_MS = 180000（3分）", () => {
-      expect(constants.GLOBAL_TIMEOUT_MS).toBe(180000);
-    });
-  });
-
-  // ===== Map-Reduce 並列処理 =====
-  describe("Map-Reduce", () => {
-    test("MAX_CONCURRENCY = 5", () => {
-      expect(constants.MAX_CONCURRENCY).toBe(5);
-    });
-
-    test("CHUNK_MAX_ATTEMPTS = 2", () => {
-      expect(constants.CHUNK_MAX_ATTEMPTS).toBe(2);
+  test("定数値が意図しない値に変わっていない", () => {
+    expect({
+      API_TIMEOUT_MS: constants.API_TIMEOUT_MS,
+      API_MAX_RETRIES_STREAM: constants.API_MAX_RETRIES_STREAM,
+      API_MAX_RETRIES_NONSTREAM: constants.API_MAX_RETRIES_NONSTREAM,
+      API_RETRY_BASE_WAIT_MS: constants.API_RETRY_BASE_WAIT_MS,
+      API_RETRY_NET_BASE_WAIT_MS: constants.API_RETRY_NET_BASE_WAIT_MS,
+      GLOBAL_TIMEOUT_MS: constants.GLOBAL_TIMEOUT_MS,
+      MAX_CONCURRENCY: constants.MAX_CONCURRENCY,
+      CHUNK_MAX_ATTEMPTS: constants.CHUNK_MAX_ATTEMPTS,
+      CONTEXT_WINDOW_USABLE_RATIO: constants.CONTEXT_WINDOW_USABLE_RATIO,
+      DEFAULT_MAX_TOKENS: constants.DEFAULT_MAX_TOKENS,
+      DEFAULT_TEMPERATURE: constants.DEFAULT_TEMPERATURE,
+      MIN_USABLE_TOKENS: constants.MIN_USABLE_TOKENS,
+      TIMESTAMP_DELEGATION_FLAG: constants.TIMESTAMP_DELEGATION_FLAG,
+      TS_LINK_CLASS: constants.TS_LINK_CLASS
+    }).toEqual({
+      API_TIMEOUT_MS: 30000,
+      API_MAX_RETRIES_STREAM: 3,
+      API_MAX_RETRIES_NONSTREAM: 2,
+      API_RETRY_BASE_WAIT_MS: 1500,
+      API_RETRY_NET_BASE_WAIT_MS: 1000,
+      GLOBAL_TIMEOUT_MS: 180000,
+      MAX_CONCURRENCY: 5,
+      CHUNK_MAX_ATTEMPTS: 2,
+      CONTEXT_WINDOW_USABLE_RATIO: 0.8,
+      DEFAULT_MAX_TOKENS: 4096,
+      DEFAULT_TEMPERATURE: 0.3,
+      MIN_USABLE_TOKENS: 1,
+      TIMESTAMP_DELEGATION_FLAG: "ysTimestampBound",
+      TS_LINK_CLASS: "ys-timestamp-link"
     });
   });
 
-  // ===== トークン計算 =====
-  describe("トークン計算", () => {
-    test("CONTEXT_WINDOW_USABLE_RATIO = 0.8", () => {
-      expect(constants.CONTEXT_WINDOW_USABLE_RATIO).toBe(0.8);
-    });
-
-    test("DEFAULT_MAX_TOKENS = 4096", () => {
-      expect(constants.DEFAULT_MAX_TOKENS).toBe(4096);
-    });
-
-    test("DEFAULT_TEMPERATURE = 0.3", () => {
-      expect(constants.DEFAULT_TEMPERATURE).toBe(0.3);
-    });
-
-    test("MIN_USABLE_TOKENS = 1", () => {
-      expect(constants.MIN_USABLE_TOKENS).toBe(1);
-    });
-  });
-
-  // ===== DOM / UI =====
-  describe("DOM / UI", () => {
-    test("TIMESTAMP_DELEGATION_FLAG = 'ysTimestampBound'", () => {
-      expect(constants.TIMESTAMP_DELEGATION_FLAG).toBe("ysTimestampBound");
-    });
-
-    test("TS_LINK_CLASS = 'ys-timestamp-link'", () => {
-      expect(constants.TS_LINK_CLASS).toBe("ys-timestamp-link");
-    });
-  });
-
-  // ===== 旧 STORAGE_KEYS が削除されたことの検証 =====
-  describe("旧 STORAGE_KEYS (削除済み)", () => {
-    test("STORAGE_KEYS は export されていない", () => {
-      expect(constants.STORAGE_KEYS).toBeUndefined();
-    });
+  test("旧 STORAGE_KEYS は export されていない", () => {
+    expect(constants.STORAGE_KEYS).toBeUndefined();
   });
 });

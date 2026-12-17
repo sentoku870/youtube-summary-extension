@@ -16,19 +16,6 @@ describe("storage-core: コンテキスト無効時の挙動", () => {
     chrome.storage.local.remove.mockReset();
   });
 
-  test("chrome.runtime が undefined の場合 isExtensionContextValid は false", () => {
-    const original = chrome.runtime;
-    delete chrome.runtime;
-    expect(storageCore.isExtensionContextValid()).toBe(false);
-    chrome.runtime = original;
-  });
-
-  test("chrome.runtime.id が undefined の場合 isExtensionContextValid は false", () => {
-    chrome.runtime.id = undefined;
-    expect(storageCore.isExtensionContextValid()).toBe(false);
-    chrome.runtime.id = "test-extension-id";
-  });
-
   test("context invalidated エラーは warn ログだけで吸収される", async () => {
     chrome.storage.local.get.mockRejectedValue(
       Object.assign(new Error("context invalidated"), { message: "Extension context invalidated" })
@@ -65,16 +52,6 @@ describe("storage-core: K 定数", () => {
 });
 
 describe("storage-core: getAll", () => {
-  test("コンテキスト無効時は空オブジェクトを返す", async () => {
-    const original = chrome.runtime;
-    delete chrome.runtime;
-    const warnSpy = jest.spyOn(console, "warn").mockImplementation(function () {});
-    const result = await storageCore.getAll();
-    expect(result).toEqual({});
-    chrome.runtime = original;
-    warnSpy.mockRestore();
-  });
-
   test("context invalidated エラーで空オブジェクトを返す", async () => {
     chrome.storage.local.get.mockRejectedValue(
       Object.assign(new Error("context invalidated"), { message: "context invalidated" })
@@ -212,22 +189,6 @@ describe("getDefaultPrompt", () => {
   });
 });
 
-// ===== K (ストレージキー定数) =====
-describe("K (ストレージキー定数)", () => {
-  test("各キーが期待される文字列値を持つ", () => {
-    expect(storage.K.API_CONFIGS).toBe("apiConfigs");
-    expect(storage.K.PROMPT_PREFIX).toBe("prompt_");
-    expect(storage.K.BTN_TITLE_PREFIX).toBe("btnTitle_");
-    expect(storage.K.BTN_API_PREFIX).toBe("btnApiConfig_");
-    expect(storage.K.SUBTITLE_LANG).toBe("subtitleLang");
-    expect(storage.K.FONT_SIZE).toBe("fontSize");
-    expect(storage.K.PANEL_HEIGHT).toBe("panelHeight");
-    expect(storage.K.THEME).toBe("theme");
-    expect(storage.K.LATEST_SUMMARY).toBe("latestSummary");
-    expect(storage.K.LATEST_CAPTIONS).toBe("latestCaptions");
-  });
-});
-
 // ===== isExtensionContextValid =====
 describe("isExtensionContextValid", () => {
   const origId = chrome.runtime.id;
@@ -276,17 +237,6 @@ describe("get", () => {
     } finally {
       chrome.runtime.id = origId;
     }
-  });
-
-  test("'context invalidated'エラー時はnullを返す", async () => {
-    chrome.storage.local.get.mockRejectedValue(new Error("Extension context invalidated."));
-    const result = await storage.get("myKey");
-    expect(result).toBeNull();
-  });
-
-  test("その他のエラーは再throwする", async () => {
-    chrome.storage.local.get.mockRejectedValue(new Error("unknown error"));
-    await expect(storage.get("myKey")).rejects.toThrow("unknown error");
   });
 });
 

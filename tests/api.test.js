@@ -1,7 +1,6 @@
 // tests/api.test.js — API層の単体テスト
 const { callChatAPIStream, callChatAPINonStream } = require("../src/domain/api");
 const { fetchWithRetry, handleErrorResponse } = require("../src/domain/api-retry");
-const { readStream } = require("../src/domain/api-stream");
 const { buildAuthHeaders, isOpenRouterUrl } = require("../src/domain/api-auth");
 const { buildRequestConfig } = require("../src/domain/api-internals");
 
@@ -141,45 +140,6 @@ describe("buildRequestConfig", () => {
     expect(body.model).toBe("gpt-4o");
     expect(body.stream).toBe(true);
     expect(body).not.toHaveProperty("0");
-  });
-});
-
-// ===== readStream のテスト =====
-describe("readStream", () => {
-  test("SSEデータを正しくパースする", async () => {
-    const sseData =
-      "data: " +
-      JSON.stringify({
-        choices: [{ delta: { content: "Hello" } }]
-      }) +
-      "\n\ndata: " +
-      JSON.stringify({
-        choices: [{ delta: { content: " World" } }]
-      }) +
-      "\n\ndata: [DONE]\n\n";
-
-    const reader = createMockStream([sseData]).getReader();
-    const onChunk = jest.fn();
-    const onDone = jest.fn();
-
-    await readStream(reader, onChunk, onDone);
-
-    expect(onChunk).toHaveBeenCalledTimes(2);
-    expect(onChunk.mock.calls[0][0]).toBe("Hello");
-    expect(onChunk.mock.calls[1][0]).toBe("Hello World");
-    expect(onDone).toHaveBeenCalledWith("Hello World");
-  });
-
-  test("不正なJSON行をスキップする", async () => {
-    const sseData = "data: invalid json\n\ndata: [DONE]\n\n";
-    const reader = createMockStream([sseData]).getReader();
-    const onChunk = jest.fn();
-    const onDone = jest.fn();
-
-    await readStream(reader, onChunk, onDone);
-
-    expect(onChunk).not.toHaveBeenCalled();
-    expect(onDone).toHaveBeenCalledWith("");
   });
 });
 

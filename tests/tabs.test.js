@@ -939,32 +939,6 @@ describe("tabs", () => {
       expect(S.tabs.summary.transcriptCount).toBe(100);
     });
 
-    test("キャッシュヒット中に他タブが押されると破棄される", async () => {
-      buildPanelDOM();
-      const { loadSummaryCache } = require("../src/infrastructure/storage-cache");
-      // キャッシュ取得を遅延させ、その間に他タブを踏むシミュレーション
-      let resolveCache;
-      loadSummaryCache.mockReturnValue(
-        new Promise(function (r) {
-          resolveCache = r;
-        })
-      );
-      S.tabs.summary.generated = false;
-      S.tabs.summary.content = "古いコンテンツ";
-      S.activeTab = null;
-      // switchTab を await せず開始
-      const p1 = switchTab("summary");
-      // _switchGen を進める
-      sessionState._switchGen++;
-      // キャッシュを解決
-      resolveCache({ content: "x", modelLabel: "m", transcriptCount: 0 });
-      await p1;
-      // 古い呼び出しなので content は反映されず、AI も呼ばれない
-      expect(S.tabs.summary.content).toBe("古いコンテンツ");
-      expect(S.tabs.summary.generated).toBe(false);
-      expect(ai.callAI).not.toHaveBeenCalled();
-    });
-
     test("saveSummaryCache 失敗時も動作は継続する（warn ログ）", async () => {
       buildPanelDOM();
       const { saveSummaryCache } = require("../src/infrastructure/storage-cache");

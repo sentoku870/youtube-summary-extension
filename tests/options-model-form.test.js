@@ -153,48 +153,11 @@ describe("model-form", () => {
     test("存在しない id の場合は何もせずフォームは開かない", async () => {
       await openFormForEdit("not-exists");
       expect(isFormOpen()).toBe(false);
+      expect(document.getElementById("apiFormError").textContent).toBe("");
     });
   });
 
   describe("handleSave (保存ボタン)", () => {
-    test("バリデーションエラー時はエラーメッセージを表示し保存しない", () => {
-      openFormForNew();
-      setFormValues({ label: "", apiKey: "k", apiUrl: "https://x.com", apiModel: "m" });
-      click("saveConfigBtn");
-      const errEl = document.getElementById("apiFormError");
-      expect(errEl.textContent).toContain("ラベル名");
-      expect(set).not.toHaveBeenCalledWith(
-        expect.objectContaining({ apiConfigs: expect.anything() })
-      );
-    });
-
-    test("API URL が空でもバリデーションエラー", () => {
-      openFormForNew();
-      setFormValues({ label: "L", apiKey: "k", apiUrl: "", apiModel: "m" });
-      click("saveConfigBtn");
-      expect(document.getElementById("apiFormError").textContent).toContain("APIエンドポイント");
-    });
-
-    test("API MODEL が空でもバリデーションエラー", () => {
-      openFormForNew();
-      setFormValues({ label: "L", apiKey: "k", apiUrl: "https://x.com", apiModel: "" });
-      click("saveConfigBtn");
-      expect(document.getElementById("apiFormError").textContent).toContain("モデル名");
-    });
-
-    test("extraParams が不正 JSON ならバリデーションエラー", () => {
-      openFormForNew();
-      setFormValues({
-        label: "L",
-        apiKey: "k",
-        apiUrl: "https://x.com",
-        apiModel: "m",
-        extraParams: "{not-json"
-      });
-      click("saveConfigBtn");
-      expect(document.getElementById("apiFormError").textContent).toContain("JSON");
-    });
-
     test("全項目有効で新規登録 → apiConfigs に追加され saveToast 呼ばれる", async () => {
       openFormForNew();
       setFormValues({
@@ -380,28 +343,14 @@ describe("model-form", () => {
       expect(errEl.textContent).toBe("追加パラメータが正しいJSON形式ではありません");
     });
 
-    test("label が空の場合 VALIDATION_ERRORS.LABEL", () => {
+    test("label が空の場合 VALIDATION_ERRORS.LABEL で保存しない", () => {
       setFormValues({ label: "", apiKey: "k", apiUrl: "https://x.com", apiModel: "m" });
       click("saveConfigBtn");
       const errEl = document.getElementById("apiFormError");
       expect(errEl.textContent).toBe("ラベル名を入力してください");
-    });
-
-    test("有効な入力ではエラーメッセージが表示されない", () => {
-      setFormValues({ label: "L", apiKey: "k", apiUrl: "https://x.com", apiModel: "m" });
-      click("saveConfigBtn");
-      const errEl = document.getElementById("apiFormError");
-      expect(errEl.textContent).toBe("");
-    });
-  });
-
-  describe("openFormForEdit: 対象 config が見つからない場合", () => {
-    test("存在しない id で開こうとしてもクラッシュしない", async () => {
-      mockStorage.configs = [{ id: "exists", label: "X" }];
-      await openFormForEdit("nonexistent");
-      // エラーにならず、フォーム状態は変更されない
-      const errEl = document.getElementById("apiFormError");
-      expect(errEl.textContent).toBe("");
+      expect(set).not.toHaveBeenCalledWith(
+        expect.objectContaining({ apiConfigs: expect.anything() })
+      );
     });
   });
 

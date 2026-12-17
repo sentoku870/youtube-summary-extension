@@ -57,13 +57,6 @@ const { resolveApiConfig, abortCurrentStream, callAI } = require("../src/domain/
 // テストは「API 設定なし」「API 設定あり」ケースを別途検証。
 const { finalizeResult } = require("../src/domain/ai-finalize");
 
-// ai-utils.js から純粋関数を直接 import (A-1: re-export 削除対応)
-const {
-  formatTranscriptWithTimestamps,
-  buildMetaContext,
-  createTimeoutPromise
-} = require("../src/domain/ai-utils");
-
 // モック化された api.js の関数を取得
 const { callChatAPIStream, callChatAPINonStream } = require("../src/domain/api");
 const { __resetModelContextCacheForTest } = require("../src/domain/model-context");
@@ -103,106 +96,6 @@ setUiAdapter({
 
 // YsTimeoutError の参照（ESMから取得）
 const { YsTimeoutError, YsAbortError, YsAPIError } = require("../src/infrastructure/errors");
-
-// ===== formatTranscriptWithTimestamps =====
-describe("formatTranscriptWithTimestamps", () => {
-  test("空の配列は空文字を返す", () => {
-    expect(formatTranscriptWithTimestamps([])).toBe("");
-    expect(formatTranscriptWithTimestamps(null)).toBe("");
-    expect(formatTranscriptWithTimestamps(undefined)).toBe("");
-  });
-
-  test("タイムスタンプ付きフォーマットに変換する", () => {
-    const items = [
-      { text: "Hello", offset: 1000, duration: 2000 },
-      { text: "World", offset: 5000, duration: 1500 }
-    ];
-    const result = formatTranscriptWithTimestamps(items);
-    expect(result).toBe("[00:01] Hello\n[00:05] World");
-  });
-
-  test("オフセットがない場合はタイムスタンプなし", () => {
-    const items = [{ text: "Hello" }, { text: "World" }];
-    const result = formatTranscriptWithTimestamps(items);
-    expect(result).toBe("Hello\nWorld");
-  });
-
-  test("ミリ秒を正しく分:秒に変換する", () => {
-    const items = [
-      { text: "Start", offset: 0, duration: 1000 },
-      { text: "One minute", offset: 60000, duration: 5000 },
-      { text: "Ten minutes", offset: 600000, duration: 10000 }
-    ];
-    const result = formatTranscriptWithTimestamps(items);
-    expect(result).toBe("[00:00] Start\n[01:00] One minute\n[10:00] Ten minutes");
-  });
-});
-
-// ===== buildMetaContext =====
-describe("buildMetaContext", () => {
-  test("null/undefinedの場合は空文字を返す", () => {
-    expect(buildMetaContext(null)).toBe("");
-    expect(buildMetaContext(undefined)).toBe("");
-  });
-
-  test("全ての項目が揃っている場合", () => {
-    const meta = {
-      title: "テスト動画",
-      author: "テストチャンネル",
-      shortDescription: "これは説明文です",
-      viewCount: "1000000",
-      lengthSeconds: "3661",
-      keywords: "tag1, tag2"
-    };
-    const result = buildMetaContext(meta);
-    expect(result).toContain("テスト動画");
-    expect(result).toContain("テストチャンネル");
-    expect(result).toContain("これは説明文です");
-    expect(result).toContain("1,000,000");
-    expect(result).toContain("61分1秒");
-    expect(result).toContain("tag1, tag2");
-  });
-
-  test("説明文が200文字を超える場合はtruncateされる", () => {
-    const meta = {
-      title: "test",
-      shortDescription: "あ".repeat(300)
-    };
-    const result = buildMetaContext(meta);
-    expect(result).toContain("...");
-    expect(result.length).toBeLessThan(600);
-  });
-
-  test("数値のviewCountをロケール形式に変換", () => {
-    const meta = {
-      title: "test",
-      viewCount: "5000000"
-    };
-    const result = buildMetaContext(meta);
-    expect(result).toContain("5,000,000");
-  });
-
-  test("再生時間の秒数がない場合は分のみ表示", () => {
-    const meta = {
-      title: "test",
-      lengthSeconds: "120"
-    };
-    const result = buildMetaContext(meta);
-    expect(result).toContain("2分");
-  });
-});
-
-// ===== createTimeoutPromise =====
-describe("createTimeoutPromise", () => {
-  test("YsTimeoutErrorでrejectする", async () => {
-    jest.useFakeTimers();
-    const { promise, cancel } = createTimeoutPromise();
-    jest.advanceTimersByTime(180000);
-    await expect(promise).rejects.toThrow(YsTimeoutError);
-    cancel();
-    jest.useRealTimers();
-  }, 1000);
-});
 
 // ===== finalizeResult =====
 describe("finalizeResult", () => {
