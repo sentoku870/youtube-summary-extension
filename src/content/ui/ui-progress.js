@@ -3,7 +3,7 @@
 //  Phase B-1: ui.js から分割。#ys-progress と #ys-error の表示制御を集約。
 //  showError はオフライン判定と SUMMARY_RETRY_CLICKED イベント発行を担当。
 // ============================================================
-import { uiState as S } from "../../shared/state.js";
+import { uiState as S } from "./ui-state.js";
 import { getEl } from "./panel.js";
 import { emit, INTERNAL_EVENTS } from "../../shared/event-bus.js";
 import { createLogger } from "../../shared/logger.js";

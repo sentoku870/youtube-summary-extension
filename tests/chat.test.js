@@ -19,7 +19,8 @@ jest.mock("../src/content/ui/panel.js", () => ({
 }));
 
 // state は実物を使う（リセット可能）
-const { uiState, sessionState } = require("../src/shared/state");
+const { sessionState } = require("../src/shared/state");
+const { uiState } = require("../src/content/ui/ui-state");
 const panel = require("../src/content/ui/panel");
 const ui = require("../src/content/ui/ui-chat");
 

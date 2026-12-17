@@ -106,7 +106,7 @@ describe("ui-progress", () => {
       el.id = "ys-error";
       document.body.appendChild(el);
       // S.activeTab をセット
-      const { uiState } = require("../src/shared/state");
+      const { uiState } = require("../src/content/ui/ui-state");
       uiState.activeTab = "summary";
       // event-bus リスナー
       const { INTERNAL_EVENTS, on } = require("../src/shared/event-bus");

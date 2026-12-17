@@ -1,6 +1,6 @@
 // tests/event-bridge.test.js — event-bus → UI 更新の橋渡し
 // TRANSCRIPT_READY / TRANSCRIPT_FAILED / TRANSCRIPT_RETRY の各購読を検証。
-const { uiState: S } = require("../src/shared/state");
+const { uiState: S } = require("../src/content/ui/ui-state");
 const { emit } = require("../src/shared/event-bus");
 const { INTERNAL_EVENTS } = require("../src/shared/event-bus");
 

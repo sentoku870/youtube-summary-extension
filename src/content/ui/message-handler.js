@@ -3,7 +3,7 @@
 //  Phase B-2: sidebar.js からメッセージ通信ロジックを分離
 //  popup.js からのメッセージを受信して処理
 // ============================================================
-import { uiState as S } from "../../shared/state.js";
+import { uiState as S } from "./ui-state.js";
 import { createPanel } from "./panel.js";
 import { switchTab } from "./tabs.js";
 import { bindEvents } from "./tabs-events.js";

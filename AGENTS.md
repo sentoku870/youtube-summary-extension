@@ -61,7 +61,7 @@ Compact guidance for OpenCode sessions working in this repo. Verify against the 
   - `globalThis.__TEST_NO_AUTO_INIT__ = true` — `src/content/index.js` の `waitForYtdApp(...)` 副作用を抑制。テストがモジュール副作用に左右されないようにする。テスト側で自動初期化が必要な場合は `delete globalThis.__TEST_NO_AUTO_INIT__`。
 - Tests touching `chrome.*` must mock it, including `chrome.runtime.id` (required for `isExtensionContextValid()` to return true). Use `helpers.installChromeMock()` from `tests/__helpers__/chrome-mock.cjs`.
 - `tests/__helpers__/flush.cjs` の `flushPromises(n)` を使ってマイクロタスクをフラッシュする（マジックナンバー `for (i=0; i<10; i++) await Promise.resolve()` の置き換え）。
-- Shared state lives in `src/shared/state.js` (`uiState`, `sessionState`, `createInitialSessionState`, `createInitialTabState`, `setUiState`, `setSessionState`, `resetSession`). Tests import directly and reset in `beforeEach` (see `tests/ai.test.js`).
+- Shared session state lives in `src/shared/state.js` (`sessionState`, `createInitialSessionState`, `setSessionState`, `resetSession`). UI state lives in `src/content/ui/ui-state.js` (`uiState`, `setUiState`, `createInitialTabState`, `resetInitGuard`). Video-switch identity lives in `src/content/nav/video-state.js`. Tests reset via `helpers.resetStates()`.
 - `test-output.txt` is a **stale, gitignored log** (shows a failure that no longer reproduces). Ignore it; run `npx jest` for current state.
 
 ## Architecture
@@ -71,8 +71,12 @@ Layered Chrome extension (content script does the real work):
 - `src/content/` — injected on `*://*.youtube.com/*`. `index.js` is the entrypoint; builds the sidebar UI under `src/content/ui/` and wires DOM events.
   - `src/content/navigation.js` — 後方互換ファサード。実体は `src/content/nav/`:
     - `src/content/nav/detector.js` — SPA ナビゲーション検出（5 ソース + ポーリング + visibilitychange）。
-    - `src/content/nav/resetter.js` — 動画切替時の state リセット。
+    - `src/content/nav/resetter.js` — 動画切替時の session リセット + `VIDEO_CHANGED` 発行（UI/AI は購読者として反応）。
+    - `src/content/nav/video-state.js` — 同一動画判定用の `activeVideoId`。
   - `src/content/ui/` — パネル骨格・配置・タブ・チャット・進捗。
+    - `src/content/ui/ui-state.js` — パネル・タブ・初期化ガードなど UI 状態。
+    - `src/content/ui/summary-target.js` — 要約結果の適用先（`isActive` / `applyResult`）。domain は `getSummaryTarget` port 経由でのみ利用。
+    - `src/content/ui/video-change-handler.js` — `VIDEO_CHANGED` 購読による UI リセット。
     - `src/content/ui/panel.js` / `panel-template.js` / `panel-placement.js` / `panel-cache.js` など。
     - `src/content/ui/tab-cache.js` — saveSummaryCache 復元ロジック（Phase 3-2 で分離）。
     - `src/content/ui/markdown-render.js` — `setMarkdown`（Phase 2-A で `domain/markdown.js` から移動）。
@@ -80,6 +84,7 @@ Layered Chrome extension (content script does the real work):
 - `src/domain/` — AI orchestration, transcript, markdown, API calls. Pure-ish; must not touch the DOM directly.
   - `src/domain/ai.js` — 後方互換ファサード。実体は `src/domain/ai/`:
     - `src/domain/ai/orchestrator.js` — 公開 API（callAI, abortCurrentStream, showError, prepareContext）。
+    - `src/domain/ai/video-change-handler.js` — `VIDEO_CHANGED` 購読による AI 中断。
     - `src/domain/ai/context.js` — 純粋関数 + 設定解決（resolveApiConfig, resolveTranscriptText, fetchConfigAndPrompt）。
     - `src/domain/ai/runner.js` — 単一ストリーム要約（既定）+ Map-Reduce フォールバック。詳細設定の `enableChunking`（chrome.storage K.ENABLE_CHUNKING、デフォルト false）が true の場合のみ Map-Reduce 経路を使う。`processSingleStream`, `runSingleStream`, `runSummary`, `STREAM_THROTTLE_MS` を export。
   - `src/domain/ai-utils.js` — 純粋関数のみ（formatTranscriptWithTimestamps, buildMetaContext, createTimeoutPromise）。DOM 操作の `linkTimestamps` は `src/content/ui/timestamp-link.js` に移動済み。
@@ -95,7 +100,7 @@ Layered Chrome extension (content script does the real work):
   - `src/infrastructure/storage-cache.js` — summaryCache + LRU + 7日TTL。
   - `src/infrastructure/errors.js` — `YsAPIError`, `YsAbortError`, `YsTimeoutError`。
 - `src/shared/` — `constants.js`, `state.js`, `event-bus.js`, `raf-throttle.js`, `logger.js`, `version.js`, `abort-chain.js`, `utils.js`。
-  - `src/shared/state.js` — UI 状態（パネル寿命）+ セッション状態（動画単位）+ `setUiState` / `setSessionState` / `resetSession`（Phase 2-B）。
+  - `src/shared/state.js` — ドメイン共有のセッション状態（動画単位）+ `setSessionState` / `resetSession`。
   - `src/shared/logger.js` — `createLogger` + `redactSecrets` フィルタ。`apiKey` / `Authorization` / `sk-...` / `Bearer xxx` を自動で `[REDACTED]` に置換。Error / Date / RegExp / Map / Set は原型保持。
 - `src/options/`, `src/popup/` — settings UI (multi-provider config) and toolbar popup.
   - `src/options/options.html` (slim structure) + `src/options/options.css` (extracted styles, NOT inline).
@@ -121,6 +126,7 @@ Domain code never manipulates the DOM directly. `src/domain/ports.js` defines a 
 - `updateTabUI()` — タブ UI の再描画。
 - `renderSummaryChunk(text)` — ストリーミング描画（`setMarkdown` を内部で呼ぶ）。
 - `linkTimestampsIn()` — タイムスタンプのアンカー化（`linkTimestamps` を内部で呼ぶ）。
+- `getSummaryTarget(mode)` — 要約結果の適用先（`{ isActive(), applyResult(result) }` または null）を返す。domain は UI 状態の内部形に依存しない。
 
 `renderSummaryChunk` / `linkTimestampsIn` を新設した経緯: domain 層が DOM ノードを直接触らずに描画できるよう Port 経由で UI 層に委譲する。
 
@@ -139,6 +145,6 @@ Domain code never manipulates the DOM directly. `src/domain/ports.js` defines a 
 - **Storage keys are unified.** The authoritative key constants are `K` in `src/infrastructure/storage-core.js` (e.g. `K.API_CONFIGS = "apiConfigs"`). Always use `K`, never hard-coded strings.
 - `src/domain/transcript-fetcher/` は youtube-transcript ライブラリ (v1.3.1) の ESM 移植を機能別ディレクトリに分割したもの。npm の `marked` と `dompurify` パッケージは直接利用。
 - LLM providers are user-configurable in the options page (DeepSeek, OpenRouter, OpenAI, Anthropic, Google, Groq, Mistral, Cohere, Together, localhost). API configs live in `chrome.storage`.
-- **State 書き込みは `setUiState(patch)` / `setSessionState(patch)` 経由**。直接 `uiState.x = y` / `sessionState.x = y` を書かない（`_transcriptGen` / `_transcriptPromise` など race condition 防止が必要なフィールドを除く）。
+- **State 書き込みは `setUiState(patch)` / `setSessionState(patch)` 経由**。直接 `uiState.x = y` / `sessionState.x = y` を書かない（`_transcriptGen` / `_transcriptPromise` など race condition 防止が必要なフィールドを除く）。domain は `uiState` を import しない。動画切替時の UI/AI リセットは `VIDEO_CHANGED` 購読で行い、resetter から UI/AI モジュールを直接呼ばない。
 - **テスト専用 export**（`__resetNavigationForTest` / `__unregisterMessageListenerForTest` / `__resetSummaryCacheMemory` / `__setBuildInfoForTest`）は `if (!globalThis.__DEV__) return;` ガードで prod ビルド時に no-op 化されている。Vite では `NODE_ENV=production` のとき `globalThis.__DEV__` が false に置換される（`vite.config.js` の `define`）。
 - **Comments, commit messages, and UI strings are in Japanese** (commit style: `feat:`/`fix:`/`test:`/`build:`/`chore:` prefixes). Match this convention.

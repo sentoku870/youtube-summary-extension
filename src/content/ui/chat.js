@@ -3,7 +3,8 @@
 //  tabs.js から分離。sessionState 経由で状態にアクセスし、
 //  UI ヘルパは ui-chat.js / panel.js へ委譲する。
 // ============================================================
-import { uiState as S, sessionState, setSessionState } from "../../shared/state.js";
+import { sessionState, setSessionState } from "../../shared/state.js";
+import { uiState as S } from "./ui-state.js";
 import { getEl } from "./panel.js";
 import {
   appendChatMessage,

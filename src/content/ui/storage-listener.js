@@ -4,7 +4,7 @@
 //  bindEvents 再呼び出しと pagehide 時の removeListener を一元管理。
 //  Phase 2-B: uiState 書き込みを setUiState 経由に統一。
 // ============================================================
-import { uiState as S, setUiState } from "../../shared/state.js";
+import { uiState as S, setUiState } from "./ui-state.js";
 import { createLogger } from "../../shared/logger.js";
 
 const log = createLogger("storage-listener");

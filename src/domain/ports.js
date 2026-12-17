@@ -51,6 +51,9 @@ function createNoopAdapter() {
     },
     updateTabUI: function () {},
     renderSummaryChunk: function () {},
-    linkTimestampsIn: function () {}
+    linkTimestampsIn: function () {},
+    getSummaryTarget: function () {
+      return null;
+    }
   };
 }

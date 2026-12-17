@@ -79,6 +79,7 @@ describe("event-bus", () => {
 
   test("INTERNAL_EVENTS は内部イベントのみを含む", () => {
     expect(INTERNAL_EVENTS.NAV_FINISH).toBe("nav:finish");
+    expect(INTERNAL_EVENTS.VIDEO_CHANGED).toBe("video:changed");
     expect(INTERNAL_EVENTS.TRANSCRIPT_READY).toBe("transcript-ready");
     expect(INTERNAL_EVENTS.TRANSCRIPT_FAILED).toBe("transcript-failed");
     expect(INTERNAL_EVENTS.TRANSCRIPT_RETRY).toBe("transcript-retry");

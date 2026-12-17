@@ -10,7 +10,8 @@ helpers.installChromeMock();
 helpers.setupYouTubeWatchDom();
 
 const { clearAll } = require("../src/shared/event-bus");
-const { uiState } = require("../src/shared/state");
+const { uiState } = require("../src/content/ui/ui-state");
+const { getActiveVideoId, setActiveVideoId } = require("../src/content/nav/video-state");
 
 // 副作用モジュールのモック化
 jest.mock("../src/domain/ai.js", () => ({
@@ -47,6 +48,7 @@ window.location = {
 };
 
 const nav = require("../src/content/navigation");
+const { registerUiVideoChangeHandlers } = require("../src/content/ui/video-change-handler");
 
 // テスト用ヘルパ: パネルの DOM を作って uiState に紐付ける
 function createPanelDom() {
@@ -67,16 +69,20 @@ function createPanelDom() {
 }
 
 describe("N-1: resetState() の動画ID別パネル非表示", () => {
+  let unregisterUiHandlers;
+
   beforeEach(() => {
     clearAll();
     helpers.resetStates();
     nav.__resetNavigationForTest();
     jest.clearAllMocks();
+    unregisterUiHandlers = registerUiVideoChangeHandlers();
     helpers.setWindowLocation({ href: "https://www.youtube.com/watch?v=initial" });
     window.location.hash = "";
   });
 
   afterEach(() => {
+    if (unregisterUiHandlers) unregisterUiHandlers();
     nav.__resetNavigationForTest();
     // パネル DOM を片付け
     const root = document.getElementById("yt-summary-root");
@@ -87,7 +93,7 @@ describe("N-1: resetState() の動画ID別パネル非表示", () => {
   test("初回リセット: activeVideoId 未設定→変化ありとして閉じる", () => {
     const { inner } = createPanelDom();
     inner.style.display = "flex";
-    uiState.activeVideoId = null;
+    setActiveVideoId(null);
     uiState.activeTab = "summary";
 
     // startNavigationDetection を呼んで NAV_FINISH リスナーを登録
@@ -97,13 +103,13 @@ describe("N-1: resetState() の動画ID別パネル非表示", () => {
     emit("nav:finish", { url: "https://www.youtube.com/watch?v=initial" });
 
     expect(inner.style.display).toBe("none");
-    expect(uiState.activeVideoId).toBe("initial");
+    expect(getActiveVideoId()).toBe("initial");
   });
 
   test("同一動画IDで再 emit: パネル・タブ状態ともに保持される", () => {
     const { inner } = createPanelDom();
     inner.style.display = "flex";
-    uiState.activeVideoId = "initial";
+    setActiveVideoId("initial");
     uiState.activeTab = "summary";
     uiState.tabs.summary.generated = true;
     uiState.tabs.summary.content = "ユーザーが生成した要約";
@@ -125,7 +131,7 @@ describe("N-1: resetState() の動画ID別パネル非表示", () => {
   test("動画ID変化時: パネルを閉じる", () => {
     const { inner } = createPanelDom();
     inner.style.display = "flex";
-    uiState.activeVideoId = "initial";
+    setActiveVideoId("initial");
     uiState.activeTab = "summary";
 
     nav.startNavigationDetection(jest.fn());
@@ -135,18 +141,18 @@ describe("N-1: resetState() の動画ID別パネル非表示", () => {
     emit("nav:finish", { url: "https://www.youtube.com/watch?v=other" });
 
     expect(inner.style.display).toBe("none");
-    expect(uiState.activeVideoId).toBe("other");
+    expect(getActiveVideoId()).toBe("other");
   });
 
   test("BFCache 復元→同一動画: パネル状態は維持される", () => {
     const { inner } = createPanelDom();
     inner.style.display = "flex";
-    uiState.activeVideoId = "initial";
+    setActiveVideoId("initial");
     uiState.activeTab = "summary";
 
     // 初回: ユーザー操作なしで activeTab を保持したいシナリオ
     // BFCache.persisted=true 復元経路を再現
-    uiState.activeVideoId = "initial";
+    setActiveVideoId("initial");
     const onReinit = jest.fn();
     nav.startNavigationDetection(onReinit);
     onReinit.mockClear();
@@ -167,7 +173,7 @@ describe("N-1: resetState() の動画ID別パネル非表示", () => {
   test("ユーザーが生成後に同一動画 re-emit: タブ状態・activeTab ともに保持", () => {
     createPanelDom();
     // switchTab 相当の操作を再現: activeVideoId を確定させる
-    uiState.activeVideoId = "initial";
+    setActiveVideoId("initial");
     uiState.activeTab = "summary";
     uiState.tabs.summary.generated = true;
     uiState.tabs.summary.content = "ユーザー生成の要約";
@@ -201,7 +207,7 @@ describe("N-1: resetState() の動画ID別パネル非表示", () => {
     });
     createPanelDom();
     // activeVideoId は未設定 (= 初期状態)
-    uiState.activeVideoId = null;
+    setActiveVideoId(null);
     uiState.activeTab = null;
 
     nav.startNavigationDetection(jest.fn());
@@ -212,7 +218,7 @@ describe("N-1: resetState() の動画ID別パネル非表示", () => {
     // 初回 handleNavigation が走る
     emit("nav:finish", { url: "https://www.youtube.com/watch?v=initial" });
     // 初回は activeVideoId が null → クリア処理が走る → activeVideoId が確定する
-    expect(uiState.activeVideoId).toBe("initial");
+    expect(getActiveVideoId()).toBe("initial");
   });
 });
 

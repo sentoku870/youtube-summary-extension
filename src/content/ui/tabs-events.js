@@ -4,7 +4,7 @@
 //  タブボタン click / チャット送信 / 編集 / 再生成 / コピー / storage.onChanged
 //  の DOM イベント登録を一元化し、業務処理は controllers へ委譲する。
 // ============================================================
-import { uiState as S } from "../../shared/state.js";
+import { uiState as S } from "./ui-state.js";
 import { getEl } from "./panel.js";
 import { TAB_IDS } from "../../shared/constants.js";
 import { createLogger } from "../../shared/logger.js";

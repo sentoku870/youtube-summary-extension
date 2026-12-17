@@ -18,7 +18,7 @@ const ytdApp = document.createElement("ytd-app");
 document.body.insertBefore(ytdApp, document.body.firstChild);
 
 const { clearAll } = require("../src/shared/event-bus");
-const { uiState: _uiState, sessionState: _sessionState } = require("../src/shared/state");
+const { sessionState: _sessionState } = require("../src/shared/state");
 const ports = require("../src/domain/ports");
 
 // 依存モジュールをモック化
@@ -85,6 +85,7 @@ describe("content/index.js — エントリポイント", () => {
     expect(typeof adapter.hideError).toBe("function");
     expect(typeof adapter.getSummaryTextEl).toBe("function");
     expect(typeof adapter.updateTabUI).toBe("function");
+    expect(typeof adapter.getSummaryTarget).toBe("function");
   });
 
   test("副作用: startNavigationDetection が safeInit とともに呼ばれる", () => {
@@ -107,7 +108,7 @@ describe("content/index.js — エントリポイント", () => {
     test("1 回目: createPanel + bindEvents が呼ばれる", async () => {
       const safeInit = getSafeInit();
       // 初期化ガードをリセット
-      const { uiState: uiStateRef } = require("../src/shared/state");
+      const { uiState: uiStateRef } = require("../src/content/ui/ui-state");
       uiStateRef.initialized = false;
       uiStateRef.lastInitTime = 0;
       uiStateRef.panelEl = null;
@@ -126,7 +127,7 @@ describe("content/index.js — エントリポイント", () => {
 
     test("2 回目: uiState.initialized フラグで no-op", async () => {
       const safeInit = getSafeInit();
-      const { uiState: uiStateRef } = require("../src/shared/state");
+      const { uiState: uiStateRef } = require("../src/content/ui/ui-state");
       uiStateRef.initialized = true;
       uiStateRef.lastInitTime = 0;
       const panel = require("../src/content/ui/panel");
@@ -139,7 +140,7 @@ describe("content/index.js — エントリポイント", () => {
 
     test("短時間再呼出: タイムスタンプガードで no-op", async () => {
       const safeInit = getSafeInit();
-      const { uiState: uiStateRef } = require("../src/shared/state");
+      const { uiState: uiStateRef } = require("../src/content/ui/ui-state");
       uiStateRef.initialized = false;
       uiStateRef.lastInitTime = Date.now(); // 直前に初期化済み
       const panel = require("../src/content/ui/panel");
@@ -152,7 +153,7 @@ describe("content/index.js — エントリポイント", () => {
 
     test("createPanel が throw してもクラッシュしない", async () => {
       const safeInit = getSafeInit();
-      const { uiState: uiStateRef } = require("../src/shared/state");
+      const { uiState: uiStateRef } = require("../src/content/ui/ui-state");
       uiStateRef.initialized = false;
       uiStateRef.lastInitTime = 0;
       uiStateRef.panelEl = null;
@@ -171,7 +172,7 @@ describe("content/index.js — エントリポイント", () => {
     // ユーザー押下でも reinit がブロックされない。
     test("500ms 経過後の再呼出: reinit される", async () => {
       const safeInit = getSafeInit();
-      const { uiState: uiStateRef } = require("../src/shared/state");
+      const { uiState: uiStateRef } = require("../src/content/ui/ui-state");
       uiStateRef.initialized = false;
       uiStateRef.lastInitTime = Date.now() - 600; // 600ms 前
       uiStateRef.panelEl = null;
@@ -185,7 +186,7 @@ describe("content/index.js — エントリポイント", () => {
 
     test("500ms 以内の再呼出: ガードで no-op", async () => {
       const safeInit = getSafeInit();
-      const { uiState: uiStateRef } = require("../src/shared/state");
+      const { uiState: uiStateRef } = require("../src/content/ui/ui-state");
       uiStateRef.initialized = false;
       uiStateRef.lastInitTime = Date.now() - 100; // 100ms 前（500ms 未満）
       uiStateRef.panelEl = null;
@@ -202,7 +203,8 @@ describe("content/index.js — エントリポイント", () => {
   describe("transcript プリロード", () => {
     test("未プリロードなら preloadTranscript を呼ぶ", async () => {
       const safeInit = nav.startNavigationDetection.mock.calls[0][0];
-      const { uiState: uiStateRef, sessionState: sessionStateRef } = require("../src/shared/state");
+      const { uiState: uiStateRef } = require("../src/content/ui/ui-state");
+      const { sessionState: sessionStateRef } = require("../src/shared/state");
       uiStateRef.initialized = false;
       uiStateRef.lastInitTime = 0;
       uiStateRef.panelEl = null;
@@ -219,7 +221,8 @@ describe("content/index.js — エントリポイント", () => {
 
     test("プリロード済みなら preloadTranscript を呼ばない", async () => {
       const safeInit = nav.startNavigationDetection.mock.calls[0][0];
-      const { uiState: uiStateRef, sessionState: sessionStateRef } = require("../src/shared/state");
+      const { uiState: uiStateRef } = require("../src/content/ui/ui-state");
+      const { sessionState: sessionStateRef } = require("../src/shared/state");
       uiStateRef.initialized = false;
       uiStateRef.lastInitTime = 0;
       uiStateRef.panelEl = null;

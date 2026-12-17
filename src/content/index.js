@@ -10,7 +10,8 @@
 // ============================================================
 import { setUiAdapter } from "../domain/ports.js";
 import { createLogger } from "../shared/logger.js";
-import { uiState, sessionState, setUiState } from "../shared/state.js";
+import { sessionState } from "../shared/state.js";
+import { uiState, setUiState } from "./ui/ui-state.js";
 import { isYouTubeWatchPage } from "../shared/youtube-url.js";
 import { getEl, createPanel } from "./ui/panel.js";
 import { bindEvents } from "./ui/tabs-events.js";
@@ -25,6 +26,9 @@ import { focusChatInput, showCopyButton, showRegenButton } from "./ui/ui-buttons
 import { updateTabUI } from "./ui/tabs.js";
 import { setMarkdown } from "./ui/markdown-render.js";
 import { linkTimestamps } from "./ui/timestamp-link.js";
+import { createSummaryTarget } from "./ui/summary-target.js";
+import { registerUiVideoChangeHandlers } from "./ui/video-change-handler.js";
+import { registerAiVideoChangeHandlers } from "../domain/ai/video-change-handler.js";
 import { preloadTranscript } from "../domain/transcript.js";
 import { startNavigationDetection } from "./navigation.js";
 
@@ -59,8 +63,12 @@ setUiAdapter({
   linkTimestampsIn: function () {
     const el = getEl("#ys-summaryText");
     if (el) linkTimestamps(el);
-  }
+  },
+  getSummaryTarget: createSummaryTarget
 });
+
+registerUiVideoChangeHandlers();
+registerAiVideoChangeHandlers();
 
 // N-5: BFCache 復元直後にユーザーが即座にボタンを押しても reinit が
 // ブロックされないよう、ガード間隔を 2000ms → 500ms に短縮。

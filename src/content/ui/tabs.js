@@ -9,7 +9,9 @@
 //  キャッシュ復元は tab-cache.js に委譲する。
 //  Phase 2-B: uiState の書き込みを setUiState 経由に統一。
 // ============================================================
-import { uiState as S, sessionState, setUiState } from "../../shared/state.js";
+import { sessionState } from "../../shared/state.js";
+import { uiState as S, setUiState } from "./ui-state.js";
+import { setActiveVideoId } from "../nav/video-state.js";
 import { getEl } from "./panel.js";
 import { getCurrentVideoId } from "../../shared/youtube-url.js";
 import { updateTabUI, updateTabActive, renderTabContent, applyButtonTitles } from "./tabs-ui.js";
@@ -36,7 +38,7 @@ export async function switchTab(mode) {
   // 動画ページ以外で押された場合は activeVideoId を null に維持する。
   const currentVid = getCurrentVideoId();
   if (currentVid) {
-    setUiState({ activeVideoId: currentVid });
+    setActiveVideoId(currentVid);
   }
 
   // ★ 重要: 進行中の AI ストリームとチャットを必ず中断する。

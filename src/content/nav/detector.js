@@ -10,7 +10,7 @@
 import { DOM_EVENTS, INTERNAL_EVENTS, emit, on } from "../../shared/event-bus.js";
 import { isYouTubeWatchPage } from "../../shared/youtube-url.js";
 import { createLogger } from "../../shared/logger.js";
-import { setUiState } from "../../shared/state.js";
+import { resetInitGuard } from "../ui/ui-state.js";
 import { applyButtonTitles } from "../ui/tabs-ui.js";
 import { bindStorageListener } from "../ui/storage-listener.js";
 import { handleNavigation, setSafeInit } from "./resetter.js";
@@ -67,7 +67,7 @@ function bindPageShowHandler() {
   window.addEventListener("pageshow", function (ev) {
     if (ev.persisted && isYouTubeWatchPage(location.href)) {
       log.log("BFCache から復元されました。再初期化します。");
-      setUiState({ initialized: false });
+      resetInitGuard();
       handleNavigation();
       // B-1: pagehide で chrome.storage.onChanged リスナーが解除されているため、
       // 復元時に applyButtonTitles を呼んでボタン表示とストレージ監視を再有効化する。

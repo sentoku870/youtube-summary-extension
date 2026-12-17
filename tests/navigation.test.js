@@ -6,8 +6,10 @@ const helpers = require("./__helpers__/index.cjs");
 helpers.installChromeMock();
 helpers.setupYouTubeWatchDom();
 
-const { clearAll } = require("../src/shared/event-bus");
-const { uiState, sessionState, resetSession: _resetSession } = require("../src/shared/state");
+const { clearAll, on, INTERNAL_EVENTS } = require("../src/shared/event-bus");
+const { sessionState } = require("../src/shared/state");
+const { uiState } = require("../src/content/ui/ui-state");
+const { setActiveVideoId } = require("../src/content/nav/video-state");
 
 // 依存モジュールをモック化（副作用として呼ばれる関数を吸収）
 jest.mock("../src/domain/ai.js", () => ({
@@ -34,11 +36,9 @@ jest.mock("../src/content/ui/storage-listener.js", () => ({
   bindStorageListener: mockBindStorageListener
 }));
 
-const mockAbortChatStream = jest.fn();
-const mockResetChatHistoryDom = jest.fn();
 jest.mock("../src/content/ui/chat.js", () => ({
-  abortChatStream: mockAbortChatStream,
-  resetChatHistoryDom: mockResetChatHistoryDom
+  abortChatStream: jest.fn(),
+  resetChatHistoryDom: jest.fn()
 }));
 
 // location をスタブ化
@@ -59,8 +59,6 @@ describe("navigation", () => {
     window.location.hash = "";
     jest.clearAllMocks();
     mockBindStorageListener.mockClear();
-    mockAbortChatStream.mockClear();
-    mockResetChatHistoryDom.mockClear();
   });
 
   afterEach(() => {
@@ -182,13 +180,53 @@ describe("navigation", () => {
       expect(onReinit).toHaveBeenCalled();
     });
 
-    // ★ B-3: 動画切替時に進行中のチャット応答も中断する
-    test("動画切替時に abortChatStream が呼ばれる", () => {
-      const onReinit = jest.fn();
+    test("動画切替時に VIDEO_CHANGED を 1 回発行する", () => {
+      const onVideoChanged = jest.fn();
+      on(INTERNAL_EVENTS.VIDEO_CHANGED, onVideoChanged);
+      helpers.setWindowLocation({ href: "https://www.youtube.com/watch?v=new" });
+      nav.startNavigationDetection(jest.fn());
       const { emit } = require("../src/shared/event-bus");
-      nav.startNavigationDetection(onReinit);
       emit("nav:finish", { url: "https://www.youtube.com/watch?v=new" });
-      expect(mockAbortChatStream).toHaveBeenCalled();
+
+      expect(onVideoChanged).toHaveBeenCalledTimes(1);
+      expect(onVideoChanged).toHaveBeenCalledWith({
+        videoId: "new",
+        previousVideoId: null,
+        isInitial: true
+      });
+    });
+
+    test("VIDEO_CHANGED は resetSession より前に発行され、購読者が旧 stream を中断できる", () => {
+      const abort = jest.fn();
+      let abortedDuringEvent = false;
+      sessionState.abortController = { abort: abort };
+      helpers.setWindowLocation({ href: "https://www.youtube.com/watch?v=new" });
+      on(INTERNAL_EVENTS.VIDEO_CHANGED, function () {
+        if (sessionState.abortController) {
+          sessionState.abortController.abort();
+          abortedDuringEvent = true;
+        }
+      });
+      nav.startNavigationDetection(jest.fn());
+      const { emit } = require("../src/shared/event-bus");
+      emit("nav:finish", { url: "https://www.youtube.com/watch?v=new" });
+
+      expect(abortedDuringEvent).toBe(true);
+      expect(abort).toHaveBeenCalled();
+      expect(sessionState.abortController).toBeNull();
+    });
+
+    test("同一動画の再 emit では VIDEO_CHANGED を発行しない", () => {
+      const onVideoChanged = jest.fn();
+      on(INTERNAL_EVENTS.VIDEO_CHANGED, onVideoChanged);
+      const { setActiveVideoId } = require("../src/content/nav/video-state");
+      helpers.setWindowLocation({ href: "https://www.youtube.com/watch?v=same" });
+      setActiveVideoId("same");
+      nav.startNavigationDetection(jest.fn());
+      const { emit } = require("../src/shared/event-bus");
+      emit("nav:finish", { url: "https://www.youtube.com/watch?v=same" });
+
+      expect(onVideoChanged).not.toHaveBeenCalled();
     });
 
     test("video URL 以外で emit されたら onReinit は呼ばれない", () => {
@@ -321,43 +359,26 @@ describe("navigation", () => {
 
   // ===== handleNavigation → resetState =====
   describe("動画切替時のリセット", () => {
-    test("panelEl があると #ys-panel を非表示にしてタブ状態をクリア", () => {
+    test("動画切替時に session をリセットし VIDEO_CHANGED を発行する", () => {
       const onReinit = jest.fn();
+      const onVideoChanged = jest.fn();
+      on(INTERNAL_EVENTS.VIDEO_CHANGED, onVideoChanged);
+      sessionState.preloadedTranscript = { all: ["x"] };
+      sessionState.transcriptText = "old";
+      sessionState.abortController = { abort: jest.fn() };
       nav.startNavigationDetection(onReinit);
-
-      // パネル要素を作る
-      const panel = document.createElement("div");
-      panel.id = "yt-summary-root";
-      const inner = document.createElement("div");
-      inner.id = "ys-panel";
-      panel.appendChild(inner);
-      document.body.appendChild(panel);
-      uiState.panelEl = panel;
-      uiState.activeTab = "summary";
-      uiState.tabs = {
-        summary: { generated: true, content: "old", chatHistory: [{ role: "user" }] },
-        customA: { generated: true, content: "x", chatHistory: [] },
-        customB: { generated: false, content: "", chatHistory: [] }
-      };
 
       const { emit } = require("../src/shared/event-bus");
       emit("nav:finish", { url: "https://www.youtube.com/watch?v=new" });
 
-      expect(uiState.activeTab).toBeNull();
-      expect(uiState.tabs.summary.generated).toBe(false);
-      expect(uiState.tabs.summary.content).toBe("");
-      expect(uiState.tabs.summary.chatHistory).toEqual([]);
-      // updateTabActive は tabs.js のモック経由
-      const tabs = require("../src/content/ui/tabs");
-      expect(tabs.updateTabActive).toHaveBeenCalled();
-      // ★ チャット履歴 DOM (#ys-chatHistory) もクリアされる
-      //   state だけクリアして DOM が残ると、別動画に切替後も古い Q&A が
-      //   見えてしまうリークになっていた (chat.js:resetChatHistoryDom を
-      //   経由する)。
-      expect(mockResetChatHistoryDom).toHaveBeenCalled();
+      expect(onVideoChanged).toHaveBeenCalledTimes(1);
+      expect(sessionState.preloadedTranscript).toBeNull();
+      expect(sessionState.transcriptText).toBe("");
+      expect(sessionState.abortController).toBeNull();
+      expect(onReinit).toHaveBeenCalled();
     });
 
-    test("panelEl が無い場合は updateTabActive 等の DOM 操作をスキップ", () => {
+    test("UI 購読者が未登録でも panel 状態に依存せず完了する", () => {
       const onReinit = jest.fn();
       nav.startNavigationDetection(onReinit);
       uiState.panelEl = null;
@@ -367,6 +388,7 @@ describe("navigation", () => {
 
       // エラーなく完了
       expect(onReinit).toHaveBeenCalled();
+      expect(uiState.panelEl).toBeNull();
     });
 
     test("同一 videoId の連続 emit では resetTranscript 呼ばれず preloadedTranscript が残る", () => {
@@ -374,7 +396,7 @@ describe("navigation", () => {
       nav.startNavigationDetection(onReinit);
 
       // activeVideoId を一度設定 (初回emit扱い)
-      uiState.activeVideoId = "test";
+      setActiveVideoId("test");
       sessionState.preloadedTranscript = { all: ["x"] };
       sessionState.transcriptReady = true;
       const genBefore = sessionState._transcriptGen;
@@ -390,7 +412,7 @@ describe("navigation", () => {
 
     test("異なる videoId では resetTranscript が呼ばれ _transcriptGen がインクリメント", () => {
       nav.startNavigationDetection(jest.fn());
-      uiState.activeVideoId = "old";
+      setActiveVideoId("old");
       sessionState.preloadedTranscript = { all: ["x"] };
       sessionState.transcriptReady = true;
       const genBefore = sessionState._transcriptGen;
@@ -408,7 +430,7 @@ describe("navigation", () => {
       nav.startNavigationDetection(onReinit);
 
       // activeVideoId を null のまま、200ms 未満で 2 回到着
-      uiState.activeVideoId = null;
+      setActiveVideoId(null);
       uiState.lastInitTime = Date.now();
       uiState.initialized = true;
 

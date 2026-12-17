@@ -14,7 +14,7 @@ import {
   loadPanelHeight,
   loadThemeSetting
 } from "../../infrastructure/storage-config.js";
-import { uiState } from "../../shared/state.js";
+import { uiState } from "./ui-state.js";
 
 // T1-P7: prefers-color-scheme 結果を MediaQueryList 単位でキャッシュ
 // 同一セッション内の applyTheme 呼び出しごとに matchMedia を再評価する無駄を削減。

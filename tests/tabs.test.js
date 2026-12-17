@@ -111,7 +111,9 @@ beforeEach(function () {
   });
 });
 
-const { uiState: S, sessionState } = require("../src/shared/state");
+const { sessionState } = require("../src/shared/state");
+const { uiState: S } = require("../src/content/ui/ui-state");
+const { getActiveVideoId } = require("../src/content/nav/video-state");
 const { getEl } = require("../src/content/ui/panel");
 const uiButtons = require("../src/content/ui/ui-buttons");
 const uiSummary = require("../src/content/ui/ui-summary");
@@ -255,6 +257,18 @@ describe("tabs", () => {
       getEl.mockReturnValue(null);
       await switchTab("summary");
       expect(ai.callAI).not.toHaveBeenCalled();
+    });
+
+    test("操作時点の videoId を activeVideoId として確定する", async () => {
+      helpers.setWindowLocation({
+        href: "https://www.youtube.com/watch?v=vid123",
+        pathname: "/watch"
+      });
+      S.tabs.summary.generated = true;
+      await switchTab("summary");
+
+      expect(getActiveVideoId()).toBe("vid123");
+      helpers.setWindowLocation({ href: "https://www.youtube.com/watch?v=test" });
     });
 
     test("同じタブを再押下するとパネル非表示 + activeTab=null", async () => {

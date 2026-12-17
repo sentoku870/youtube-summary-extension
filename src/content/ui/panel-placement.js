@@ -12,7 +12,7 @@
 //    - placePanel(panel) -> Promise<void>
 // ============================================================
 import { createLogger } from "../../shared/logger.js";
-import { uiState } from "../../shared/state.js";
+import { uiState } from "./ui-state.js";
 
 const log = createLogger("panel-placement");
 

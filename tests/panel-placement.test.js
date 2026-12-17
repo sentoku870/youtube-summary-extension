@@ -13,7 +13,7 @@ jest.mock("../src/content/ui/appearance.js", () => ({
   applyPanelHeight: jest.fn().mockResolvedValue(undefined)
 }));
 
-const { uiState: S } = require("../src/shared/state");
+const { uiState: S } = require("../src/content/ui/ui-state");
 const { createPanel } = require("../src/content/ui/panel");
 
 // テスト用：document.body の YouTube レイアウトを構築

@@ -24,7 +24,7 @@ jest.mock("../src/domain/transcript.js", () => ({
     .mockResolvedValue({ all: ["a", "b"], player: [], meta: { title: "t" } })
 }));
 
-const { uiState: S } = require("../src/shared/state");
+const { uiState: S } = require("../src/content/ui/ui-state");
 const panel = require("../src/content/ui/panel");
 const tabs = require("../src/content/ui/tabs");
 const tabsEvents = require("../src/content/ui/tabs-events");

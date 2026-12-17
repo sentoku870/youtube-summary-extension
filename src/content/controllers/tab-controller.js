@@ -2,7 +2,8 @@
 //  tab-controller.js — タブ操作のユースケース（再生成など）
 //  DOM イベント登録 (tabs-events.js) から業務処理を分離する。
 // ============================================================
-import { uiState as S, setSessionState } from "../../shared/state.js";
+import { setSessionState } from "../../shared/state.js";
+import { uiState as S } from "../ui/ui-state.js";
 import { createLogger } from "../../shared/logger.js";
 import { abortChatStream, resetChatHistoryDom } from "../ui/chat.js";
 import { setSummaryRaw, updateInfoLabel, hideChatArea } from "../ui/ui-summary.js";

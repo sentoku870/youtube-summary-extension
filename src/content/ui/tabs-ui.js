@@ -3,7 +3,7 @@
 //  Phase C-1: tabs.js からUI描画関数を分離
 //  Phase P1-D: tabs.js から applyButtonTitles も移行。
 // ============================================================
-import { uiState as S } from "../../shared/state.js";
+import { uiState as S } from "./ui-state.js";
 import { getEl, enableAllButtons } from "./panel.js";
 import { hideProgress } from "./ui-progress.js";
 import {

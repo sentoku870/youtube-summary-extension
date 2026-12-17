@@ -3,8 +3,10 @@
 // window のモックを require より前に設定
 global.window = global.window || {};
 
-// state.js の uiState / sessionState を直接 import
-const { uiState: U, sessionState: S, resetSession } = require("../src/shared/state");
+// UI 状態と sessionState を直接 import
+const { sessionState: S, resetSession } = require("../src/shared/state");
+const { uiState: U } = require("../src/content/ui/ui-state");
+const { createSummaryTarget } = require("../src/content/ui/summary-target");
 
 // YsUI のモック
 global.YsUI = {
@@ -78,7 +80,7 @@ beforeEach(() => {
 });
 
 // Port/Adapter: テスト用にモックアダプターを注入
-const { setUiAdapter } = require("../src/domain/ports");
+const { setUiAdapter, getUiAdapter } = require("../src/domain/ports");
 setUiAdapter({
   showError: global.YsUI.showError,
   hideError: global.YsUI.hideError,
@@ -95,7 +97,8 @@ setUiAdapter({
   getSummaryTextEl: function () {
     return global.YsPanel.getEl("#ys-summaryText");
   },
-  updateTabUI: global.YsTabs.updateTabUI
+  updateTabUI: global.YsTabs.updateTabUI,
+  getSummaryTarget: createSummaryTarget
 });
 
 // YsTimeoutError の参照（ESMから取得）
@@ -220,14 +223,14 @@ describe("finalizeResult", () => {
     chrome.storage.local.get.mockResolvedValue({});
   });
 
-  test("タブの状態を正しく更新する", () => {
-    const tab = U.tabs.summary;
+  test("summary target へ結果を適用する", () => {
+    const target = createSummaryTarget("summary");
     const config = { apiModel: "gpt-4o" };
     const transcript = { all: ["line1", "line2"] };
 
     finalizeResult(
       "summary",
-      tab,
+      target,
       "要約テキスト",
       config,
       "システムプロンプト",
@@ -235,6 +238,7 @@ describe("finalizeResult", () => {
       transcript
     );
 
+    const tab = U.tabs.summary;
     expect(tab.generated).toBe(true);
     expect(tab.content).toBe("要約テキスト");
     expect(tab.config).toBe(config);
@@ -247,11 +251,11 @@ describe("finalizeResult", () => {
   });
 
   test("アクティブタブと一致する場合UIを更新する", () => {
-    const tab = U.tabs.summary;
+    const target = createSummaryTarget("summary");
     const config = { apiModel: "gpt-4o" };
     const transcript = { all: ["line1"] };
 
-    finalizeResult("summary", tab, "text", config, "prompt", "msg", transcript);
+    finalizeResult("summary", target, "text", config, "prompt", "msg", transcript);
 
     expect(YsUI.hideProgress).toHaveBeenCalled();
     // T3-S1: ストリーミング経路では setMarkdown + linkTimestamps は
@@ -268,14 +272,39 @@ describe("finalizeResult", () => {
 
   test("アクティブタブと異なる場合はUIを更新しない", () => {
     U.activeTab = "customA";
-    const tab = U.tabs.summary;
+    const target = createSummaryTarget("summary");
     const config = { apiModel: "gpt-4o" };
     const transcript = { all: ["line1"] };
 
-    finalizeResult("summary", tab, "text", config, "prompt", "msg", transcript);
+    finalizeResult("summary", target, "text", config, "prompt", "msg", transcript);
 
     expect(YsUI.hideProgress).not.toHaveBeenCalled();
     expect(YsTabs.updateTabUI).toHaveBeenCalled();
+    expect(U.tabs.summary.content).toBe("text");
+  });
+
+  test("UI 状態の形を知らない target インターフェースだけで動作する", async () => {
+    const target = {
+      isActive: jest.fn(() => true),
+      applyResult: jest.fn()
+    };
+    const config = { apiModel: "gpt-4o" };
+    const transcript = { all: ["line1", "line2"] };
+
+    await finalizeResult("summary", target, "本文", config, "prompt", "msg", transcript);
+
+    expect(target.applyResult).toHaveBeenCalledWith({
+      content: "本文",
+      config: config,
+      modelLabel: "gpt-4o",
+      transcriptCount: 2,
+      chatHistory: [
+        { role: "system", content: "prompt" },
+        { role: "user", content: "msg" },
+        { role: "assistant", content: "本文" }
+      ]
+    });
+    expect(target.isActive).toHaveBeenCalled();
   });
 });
 
@@ -397,6 +426,35 @@ describe("callAI", () => {
     expect(YsTabs.updateTabUI).toHaveBeenCalled();
     // ストレージ保存
     expect(chrome.storage.local.set).toHaveBeenCalled();
+  });
+
+  test("UI 状態にタブが無くても port の target だけで実行できる", async () => {
+    setupState(U, S, {
+      all: ["あ".repeat(500)],
+      allTimestamps: [],
+      meta: { title: "テスト動画" }
+    });
+    setupConfigStorage(chrome);
+    callChatAPIStream.mockImplementation(async function (_m, _c, _onChunk, onDone) {
+      onDone("本文");
+    });
+
+    const adapter = getUiAdapter();
+    const original = adapter.getSummaryTarget;
+    const target = { isActive: jest.fn(() => true), applyResult: jest.fn() };
+    adapter.getSummaryTarget = jest.fn((mode) => (mode === "summary" ? target : null));
+    U.tabs = {};
+
+    try {
+      const result = await callAI("summary", false);
+
+      expect(result).toBe(true);
+      expect(target.applyResult).toHaveBeenCalledWith(
+        expect.objectContaining({ content: "本文", modelLabel: "gpt-4" })
+      );
+    } finally {
+      adapter.getSummaryTarget = original;
+    }
   });
 
   test("OpenRouter の不明モデルはモデル情報のコンテキスト長を使って単一ストリーム要約する", async () => {
@@ -1371,10 +1429,10 @@ describe("finalizeResult: storage 永続化エラーでも UI をクリアしな
   });
 
   test("saveToStorage エラーで clearSummaryContent / showError が呼ばれない", async () => {
-    const tab = U.tabs.summary;
+    const target = createSummaryTarget("summary");
     await finalizeResult(
       "summary",
-      tab,
+      target,
       "生成済み要約",
       { apiKey: "k", apiUrl: "u", apiModel: "m" },
       "system prompt",
@@ -1382,7 +1440,7 @@ describe("finalizeResult: storage 永続化エラーでも UI をクリアしな
       { all: ["x".repeat(500)], meta: { title: "t" } }
     );
     // UI はクリアせず、生成済み要約は tab.content に残る
-    expect(tab.content).toBe("生成済み要約");
+    expect(U.tabs.summary.content).toBe("生成済み要約");
     expect(global.YsUI.clearSummaryContent).not.toHaveBeenCalled();
   });
 });

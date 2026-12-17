@@ -1,6 +1,6 @@
 // tests/tabs-ui.test.js — タブUI描画ロジックのテスト
 const helpers = require("./__helpers__/index.cjs");
-const { uiState: S } = require("../src/shared/state");
+const { uiState: S } = require("../src/content/ui/ui-state");
 
 // panel.js と ui-* をモック（重い依存チェーンを回避）
 jest.mock("../src/content/ui/panel.js", () => ({

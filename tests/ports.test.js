@@ -46,16 +46,18 @@ describe("ports (Port/Adapter パターン)", () => {
         "focusChatInput",
         "showCopyButton",
         "showRegenButton",
-        "updateTabUI"
+        "updateTabUI",
+        "getSummaryTarget"
       ].forEach(function (m) {
         expect(typeof a[m]).toBe("function");
         expect(() => a[m]("anything", 1, { x: 1 })).not.toThrow();
       });
     });
 
-    test("no-op アダプタ: getSummaryTextEl は null を返す", () => {
+    test("no-op アダプタ: getSummaryTextEl / getSummaryTarget は null を返す", () => {
       const a = getUiAdapter();
       expect(a.getSummaryTextEl()).toBeNull();
+      expect(a.getSummaryTarget("summary")).toBeNull();
     });
   });
 
@@ -75,7 +77,8 @@ describe("ports (Port/Adapter パターン)", () => {
         showCopyButton: jest.fn(),
         showRegenButton: jest.fn(),
         getSummaryTextEl: jest.fn(() => ({ id: "el" })),
-        updateTabUI: jest.fn()
+        updateTabUI: jest.fn(),
+        getSummaryTarget: jest.fn(() => ({ isActive: () => true, applyResult: jest.fn() }))
       };
       setUiAdapter(impl);
       const a = getUiAdapter();
@@ -95,6 +98,7 @@ describe("ports (Port/Adapter パターン)", () => {
       expect(() => a.hideError()).not.toThrow();
       expect(() => a.setSummaryContent("x")).not.toThrow();
       expect(a.getSummaryTextEl()).toBeNull();
+      expect(a.getSummaryTarget("summary")).toBeNull();
     });
 
     test("setUiAdapter を 2 回呼ぶと、後勝ちで完全に置き換わる", () => {
@@ -122,7 +126,8 @@ describe("ports (Port/Adapter パターン)", () => {
         "showCopyButton",
         "showRegenButton",
         "getSummaryTextEl",
-        "updateTabUI"
+        "updateTabUI",
+        "getSummaryTarget"
       ];
       for (const key of expected) {
         expect(typeof a[key]).toBe("function");

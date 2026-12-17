@@ -1,44 +1,10 @@
 // ============================================================
-//  state.js — アプリ共有状態の定義（ESM）
-//  UI 状態（パネル・タブ・初期化制御）と
-//  セッション状態（動画単位データ）に分割。
-//  UI 状態: パネル寿命で保持。動画切替で消えない。
-//  セッション状態: 動画切替ごとに resetSession() で初期化。
+//  state.js — ドメインと UI が共有するセッション状態（ESM）
+//  セッション状態: 動画単位データ。動画切替ごとに resetSession() で初期化。
 //
-//  Phase 2-B: 直接書き換えを setUiState / setSessionState 経由に集約。
-//  state 変更点を 1 箇所にまとめ、テスト時の追跡とデバッグを容易にする。
+//  Phase 3-1: パネル・タブなどの UI 状態は content/ui/ui-state.js へ分離。
+//  動画切替判定用の videoId は content/nav/video-state.js で管理する。
 // ============================================================
-import { TAB_IDS } from "./constants.js";
-
-/**
- * UI 状態（パネル・タブ・初期化制御）
- * 動画切替でも維持される
- */
-export const uiState = {
-  panelEl: null,
-  activeTab: null,
-  eventsBound: false,
-  tabs: {},
-  tabIds: [...TAB_IDS],
-  initialized: false,
-  lastInitTime: 0,
-  // T1-U3: storage.onChanged リスナー参照（bindEvents 再呼び出し時・pagehide で removeListener）
-  storageOnChangedListener: null,
-  storageOnChangedCleanupBound: false,
-  // N-1: 動画切替検出用。resetState() で現在の videoId と比較し、
-  // 変化した時のみ #ys-panel を display:none にする。同一URLの重複 emit
-  // や BFCache 復元では閉じない。
-  activeVideoId: null
-};
-
-/**
- * UI 状態へ patch を適用する。
- * 例: setUiState({ initialized: true, lastInitTime: Date.now() });
- * @param {Partial<typeof uiState>} patch
- */
-export function setUiState(patch) {
-  Object.assign(uiState, patch);
-}
 
 /**
  * セッション状態の初期値を生成
@@ -90,18 +56,4 @@ export function setSessionState(patch) {
  */
 export function resetSession() {
   Object.assign(sessionState, createInitialSessionState());
-}
-
-/**
- * タブの初期状態を生成する
- */
-export function createInitialTabState() {
-  return {
-    generated: false,
-    content: "",
-    config: null,
-    modelLabel: "",
-    transcriptCount: 0,
-    chatHistory: []
-  };
 }

@@ -3,7 +3,7 @@
 // 削除され、storage-core / storage-config / storage-cache に分割済み。
 // spy は元モジュール (storage-config) に対して行う。
 const storageConfig = require("../src/infrastructure/storage-config");
-const { uiState: S } = require("../src/shared/state");
+const { uiState: S } = require("../src/content/ui/ui-state");
 
 // storage-config.js の loadFontSize / loadPanelHeight / loadThemeSetting をモック
 jest.spyOn(storageConfig, "loadFontSize").mockResolvedValue("14");

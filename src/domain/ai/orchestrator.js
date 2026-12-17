@@ -4,7 +4,7 @@
 //  resolveApiConfig は ai/context.js に移動（infra storage 依存のため
 //  純粋関数・内部ヘルパと同じ層に置く）。
 // ============================================================
-import { uiState, sessionState, setSessionState } from "../../shared/state.js";
+import { sessionState, setSessionState } from "../../shared/state.js";
 import { getUiAdapter } from "../ports.js";
 import { finalizeResult } from "../ai-finalize.js";
 import { handleAiErrors } from "../ai-errors.js";
@@ -100,14 +100,14 @@ export async function prepareContext(mode) {
  *   委ねる。
  */
 export async function callAI(mode, useAbort, options) {
-  const tab = uiState.tabs[mode];
-  if (!tab) return false;
+  const ui = UI();
+  const target = ui.getSummaryTarget(mode);
+  if (!target) return false;
 
   if (useAbort) abortCurrentStream();
 
   const isRegenerate = !!(options && options.isRegenerate);
 
-  const ui = UI();
   ui.hideError();
   if (!isRegenerate) {
     // 通常経路: 旧内容を即座にクリアして新規生成の余白を作る。
@@ -135,7 +135,7 @@ export async function callAI(mode, useAbort, options) {
     // 4. 結果確定
     await finalizeResult(
       mode,
-      tab,
+      target,
       accumulated,
       ctx.config,
       ctx.prompt,

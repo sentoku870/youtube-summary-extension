@@ -1,16 +1,10 @@
 // ============================================================
 //  ai-finalize.js — 要約結果のファイナライズ処理（ESM版）
 //  Phase C-2: ai.js から分割。
-//  チャット履歴の初期化、UI 状態の更新、storage への保存を担当。
-//
-//  依存:
-//    - shared/state.js: uiState / sessionState
-//    - shared/youtube-url.js: getCurrentVideoId
-//    - shared/constants.js: CHAT_HISTORY_SEED_LENGTH
-//    - infrastructure/storage-cache.js: saveToStorage / saveSummaryCache
-//    - domain/ports.js: UI adapter
+//  Phase 3-1b: UI 状態の内部形には依存せず、summary target の
+//  isActive / applyResult を通じて結果を反映する。
 // ============================================================
-import { uiState, setSessionState } from "../shared/state.js";
+import { setSessionState } from "../shared/state.js";
 import { saveToStorage, saveSummaryCache } from "../infrastructure/storage-cache.js";
 import { getCurrentVideoId } from "../shared/youtube-url.js";
 import { CHAT_HISTORY_SEED_LENGTH } from "../shared/constants.js";
@@ -27,31 +21,42 @@ function UI() {
  * 要約結果を確定し、UI 更新と永続化を行う。
  *
  * @param {string} mode - タブ ID (summary / customA / customB)
- * @param {object} tab - uiState.tabs[mode]
+ * @param {object} target - 要約結果の適用先（isActive / applyResult）
  * @param {string} content - 生成された要約テキスト
  * @param {object} config - 使用した API 設定
  * @param {string} prompt - システムプロンプト
  * @param {string} userMessage - 最初のユーザーメッセージ
  * @param {object} transcript - transcript.all / transcript.meta を含む字幕データ
  */
-export async function finalizeResult(mode, tab, content, config, prompt, userMessage, transcript) {
+export async function finalizeResult(
+  mode,
+  target,
+  content,
+  config,
+  prompt,
+  userMessage,
+  transcript
+) {
   const ui = UI();
-  tab.generated = true;
-  tab.content = content;
-  tab.config = config;
-  tab.modelLabel = config.apiModel;
-  tab.transcriptCount = transcript.all.length;
-  tab.chatHistory = [
+  const chatHistory = [
     { role: "system", content: prompt },
     { role: "user", content: userMessage },
     { role: "assistant", content: content }
   ];
   // 整合性チェック: 上記の初期履歴は CHAT_HISTORY_SEED_LENGTH と同数でなければならない
-  if (tab.chatHistory.length !== CHAT_HISTORY_SEED_LENGTH) {
+  if (chatHistory.length !== CHAT_HISTORY_SEED_LENGTH) {
     log.warn("chatHistory seed length mismatch: expected " + CHAT_HISTORY_SEED_LENGTH);
   }
 
-  if (uiState.activeTab === mode) {
+  target.applyResult({
+    content: content,
+    config: config,
+    modelLabel: config.apiModel,
+    transcriptCount: transcript.all.length,
+    chatHistory: chatHistory
+  });
+
+  if (target.isActive()) {
     ui.hideProgress();
     // T3-S1: ストリームの最終チャンクで summaryTextEl は既に最新 content で
     // 描画済み。setSummaryContent() を再度呼ぶと marked + DOMPurify +

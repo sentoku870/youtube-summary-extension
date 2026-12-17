@@ -9,8 +9,7 @@
 //  を担当。配置は panel-placement.js に委譲する。
 //  Phase 2-B: uiState の直接書き換えを setUiState() 経由に統一。
 // ============================================================
-import { uiState as S, setUiState } from "../../shared/state.js";
-import { createInitialTabState } from "../../shared/state.js";
+import { uiState as S, setUiState, createInitialTabState } from "./ui-state.js";
 import { applyTheme, applyFontSize, applyPanelHeight } from "./appearance.js";
 import { TAB_IDS } from "../../shared/constants.js";
 import { placePanel } from "./panel-placement.js";
