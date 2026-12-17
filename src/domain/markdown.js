@@ -24,11 +24,28 @@ function getDOMPurify() {
   return _dompurifyRef;
 }
 
-// javascript:/vbscript: スキームと data: (画像以外) を拒否する正規表現。
-// javascript:/vbscript: スキームと data: (画像以外) を拒否する正規表現。
-// data:image/... だけは画像埋め込み用途で通す。
-export const FORBIDDEN_URL_PATTERN =
-  /^\s*(?:javascript|vbscript|data(?:\s*:(?!\s*image\/[a-z0-9.+-]+)))/i;
+// 危険な URL スキームを拒否する正規表現。
+// LLM 出力は信頼できないため、img は許可せず data: も全面拒否する。
+export const FORBIDDEN_URL_PATTERN = /^(?:javascript|vbscript|data|file|blob):/i;
+export const ALLOWED_URI_REGEXP = /^(?:(?:https?|mailto):|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$))/i;
+
+function stripUrlControlChars(value) {
+  const str = String(value || "");
+  let compact = "";
+  for (let i = 0; i < str.length; i++) {
+    const code = str.charCodeAt(i);
+    if (code > 0x20 && code !== 0x7f) compact += str[i];
+  }
+  return compact;
+}
+
+function isSafeUrl(value) {
+  // 制御文字・空白を除去してから判定（java\tscript: 等の回避を防ぐ）
+  const compact = stripUrlControlChars(value);
+  if (FORBIDDEN_URL_PATTERN.test(compact)) return false;
+  const scheme = compact.match(/^([a-z][a-z0-9+.-]*):/i);
+  return !scheme || /^(?:https?|mailto)$/i.test(scheme[1]);
+}
 export const ALLOWED_TAGS = [
   "b",
   "i",
@@ -63,27 +80,13 @@ export const ALLOWED_TAGS = [
   "dl",
   "dt",
   "dd",
-  "img",
   "caption",
   "col",
   "colgroup",
   "figure",
   "figcaption"
 ];
-export const ALLOWED_ATTR = [
-  "href",
-  "target",
-  "class",
-  "id",
-  "style",
-  "colspan",
-  "rowspan",
-  "scope",
-  "align",
-  "src",
-  "alt",
-  "title"
-];
+export const ALLOWED_ATTR = ["href", "colspan", "rowspan", "scope", "align", "title"];
 
 // ===== marked のデフォルト設定 =====
 marked.setOptions({
@@ -110,6 +113,8 @@ export function sanitizeHTML(html) {
     const sanitizedHtml = dp.sanitize(html, {
       ALLOWED_TAGS: ALLOWED_TAGS,
       ALLOWED_ATTR: ALLOWED_ATTR,
+      ALLOW_DATA_ATTR: false,
+      ALLOWED_URI_REGEXP: ALLOWED_URI_REGEXP,
       RETURN_DOM: false,
       RETURN_DOM_FRAGMENT: false
     });
@@ -127,11 +132,8 @@ export function sanitizeHTML(html) {
     const clone = document.createElement(tag);
     for (const attr of node.attributes) {
       if (ALLOWED_ATTR.indexOf(attr.name) !== -1 && attr.name.indexOf("on") !== 0) {
-        // href / src は javascript:/vbscript:/data: (画像以外) を拒否
-        if (
-          (attr.name === "href" || attr.name === "src") &&
-          FORBIDDEN_URL_PATTERN.test(attr.value || "")
-        ) {
+        // href は安全なスキーム/相対URLのみ許可
+        if (attr.name === "href" && !isSafeUrl(attr.value)) {
           continue;
         }
         try {

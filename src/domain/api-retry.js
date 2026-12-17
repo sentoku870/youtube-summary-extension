@@ -38,7 +38,9 @@ async function attemptFetch(url, options, externalSignal) {
     return { response: null, abortedByExternal: true, timedOut: false };
   }
   const controller = new AbortController();
+  let timedOut = false;
   const timeoutId = setTimeout(function () {
+    timedOut = true;
     controller.abort("timeout");
   }, API_TIMEOUT_MS);
   let abortedByExternal = false;
@@ -59,8 +61,11 @@ async function attemptFetch(url, options, externalSignal) {
     });
     return { response: response, abortedByExternal: abortedByExternal, timedOut: false };
   } catch (e) {
-    const timedOut = !abortedByExternal && e instanceof DOMException && e.name === "AbortError";
-    return { response: null, abortedByExternal: abortedByExternal, timedOut: timedOut, error: e };
+    // fetch は abort 理由（"timeout" 等の文字列）で reject するため、
+    // 例外型だけに依存せずタイマー発火フラグで判定する。
+    const isTimeout =
+      !abortedByExternal && (timedOut || (e instanceof DOMException && e.name === "AbortError"));
+    return { response: null, abortedByExternal: abortedByExternal, timedOut: isTimeout, error: e };
   } finally {
     clearTimeout(timeoutId);
     if (onAbortExternal && externalSignal) {
@@ -144,7 +149,9 @@ export async function fetchWithRetry(url, options, maxRetries) {
         throw new YsAbortError("API呼び出しが中断されました。");
       }
       if (timedOut) {
-        throw new YsTimeoutError("API応答が30秒でタイムアウトしました。");
+        throw new YsTimeoutError(
+          "API応答が" + Math.round(API_TIMEOUT_MS / 1000) + "秒でタイムアウトしました。"
+        );
       }
       lastError = error;
       lastResponse = null;

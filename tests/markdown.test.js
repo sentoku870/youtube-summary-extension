@@ -44,15 +44,42 @@ describe("sanitizeHTML", () => {
   test("インジェクション試行を含むHTMLを安全に処理", () => {
     const html = "<img src=x onerror=alert(1)><b onmouseover=alert(1)>hello</b>";
     const result = sanitizeHTML(html);
-    const img = result.querySelector("img");
-    if (img) {
-      expect(img.getAttribute("src")).toBe("x");
-      expect(img.getAttribute("onerror")).toBeNull();
-    }
+    expect(result.querySelector("img")).toBeNull();
     const b = result.querySelector("b");
     expect(b).toBeTruthy();
     expect(b.getAttribute("onmouseover")).toBeNull();
     expect(result.textContent).toContain("hello");
+  });
+
+  test("リモート画像・style/id/class/data属性は除去される（DOMPurify 経路）", () => {
+    const result = sanitizeHTML(
+      '<img src="https://attacker.example/track.png" alt="x">' +
+        '<span id="ys-infoLabel" class="ys-chat-edit-btn" data-edit-index="0" ' +
+        'style="position:fixed;inset:0">text</span>'
+    );
+    expect(result.querySelector("img")).toBeNull();
+    const span = result.querySelector("span");
+    expect(span).toBeTruthy();
+    expect(span.getAttribute("id")).toBeNull();
+    expect(span.getAttribute("class")).toBeNull();
+    expect(span.getAttribute("data-edit-index")).toBeNull();
+    expect(span.getAttribute("style")).toBeNull();
+    expect(span.textContent).toBe("text");
+  });
+
+  test("危険な href スキームと target 属性は除去される（DOMPurify 経路）", () => {
+    const js = sanitizeHTML('<a href="javascript:alert(1)">click</a>');
+    expect(js.querySelector("a")).toBeTruthy();
+    expect(js.querySelector("a").getAttribute("href")).toBeNull();
+
+    const withTarget = sanitizeHTML(
+      '<a href="https://example.com" target="_blank" rel="noopener">link</a>'
+    );
+    const a = withTarget.querySelector("a");
+    expect(a).toBeTruthy();
+    expect(a.getAttribute("href")).toBe("https://example.com");
+    expect(a.getAttribute("target")).toBeNull();
+    expect(a.getAttribute("rel")).toBeNull();
   });
 });
 
@@ -70,6 +97,8 @@ describe("ALLOWED_TAGS", () => {
     expect(ALLOWED_TAGS).not.toContain("iframe");
     expect(ALLOWED_TAGS).not.toContain("object");
     expect(ALLOWED_TAGS).not.toContain("embed");
+    // LLM 出力から外部リソースを自動読み込みさせない
+    expect(ALLOWED_TAGS).not.toContain("img");
   });
 });
 
@@ -77,11 +106,9 @@ describe("ALLOWED_TAGS", () => {
 describe("ALLOWED_ATTR", () => {
   test("許可属性リストに重要な属性が含まれている", () => {
     expect(ALLOWED_ATTR).toContain("href");
-    expect(ALLOWED_ATTR).toContain("src");
-    expect(ALLOWED_ATTR).toContain("alt");
-    expect(ALLOWED_ATTR).toContain("class");
     expect(ALLOWED_ATTR).toContain("colspan");
     expect(ALLOWED_ATTR).toContain("rowspan");
+    expect(ALLOWED_ATTR).toContain("title");
   });
 
   test("許可属性リストに危険な属性は含まれていない", () => {
@@ -90,6 +117,12 @@ describe("ALLOWED_ATTR", () => {
     expect(ALLOWED_ATTR).not.toContain("onerror");
     expect(ALLOWED_ATTR).not.toContain("onload");
     expect(ALLOWED_ATTR).not.toContain("onmouseover");
+    // 外部読み込み・UI なりすまし・DOM クロバリングを防ぐ
+    expect(ALLOWED_ATTR).not.toContain("src");
+    expect(ALLOWED_ATTR).not.toContain("style");
+    expect(ALLOWED_ATTR).not.toContain("id");
+    expect(ALLOWED_ATTR).not.toContain("class");
+    expect(ALLOWED_ATTR).not.toContain("target");
   });
 });
 
@@ -100,6 +133,11 @@ describe("renderMarkdown", () => {
     expect(renderMarkdown("").childNodes.length).toBe(0);
     expect(renderMarkdown(null).childNodes.length).toBe(0);
     expect(renderMarkdown(undefined).childNodes.length).toBe(0);
+  });
+
+  test("Markdown 画像記法はレンダリングされない", () => {
+    const result = renderMarkdown("![tracker](https://attacker.example/pixel.png)");
+    expect(result.querySelector("img")).toBeNull();
   });
 
   test("MarkdownをパースしてFragmentを返す（見出し・段落・リスト）", () => {
@@ -236,14 +274,10 @@ describe("sanitizeHTML DOMPurify 不在時のフォールバック", () => {
     expect(a.getAttribute("onclick")).toBeNull();
   });
 
-  test("独自サニタイズ: on* で始まる属性を確実にブロック（onerror 等）", () => {
+  test("独自サニタイズ: img は許可されず on* 属性も実行されない", () => {
     setDOMPurifyForTest(undefined);
     const result = sanitizeHTML('<img src="x" onerror="alert(1)" onload="bad()">');
-    const img = result.querySelector("img");
-    expect(img).toBeTruthy();
-    expect(img.getAttribute("src")).toBe("x");
-    expect(img.getAttribute("onerror")).toBeNull();
-    expect(img.getAttribute("onload")).toBeNull();
+    expect(result.querySelector("img")).toBeNull();
   });
 
   test("独自サニタイズ: ネストされた危険なタグを除去", () => {
@@ -257,12 +291,17 @@ describe("sanitizeHTML DOMPurify 不在時のフォールバック", () => {
     expect(result.textContent).toContain("safe");
   });
 
-  test("独自サニタイズ: setAttribute が失敗する属性はスキップ（try/catch パス）", () => {
+  test("独自サニタイズ: 許可された属性は維持し、id/class/style は除去される", () => {
     setDOMPurifyForTest(undefined);
-    // 許可属性 'class' をセットしてもクラッシュしないことを確認
-    const result = sanitizeHTML('<p class="ok">テキスト</p>');
-    expect(result.querySelector("p")).toBeTruthy();
-    expect(result.querySelector("p").getAttribute("class")).toBe("ok");
+    const result = sanitizeHTML(
+      '<p title="ok" id="x" class="ys-chat-edit-btn" style="color:red">テキスト</p>'
+    );
+    const p = result.querySelector("p");
+    expect(p).toBeTruthy();
+    expect(p.getAttribute("title")).toBe("ok");
+    expect(p.getAttribute("id")).toBeNull();
+    expect(p.getAttribute("class")).toBeNull();
+    expect(p.getAttribute("style")).toBeNull();
   });
 
   test("DOMPurify が正常に戻った場合、元の DOMPurify パスが使われる", () => {
@@ -298,15 +337,39 @@ describe("フォールバックサニタイザの危険 URL スキーム拒否",
     }
   });
 
-  test("data:image/* は通過する", () => {
+  test("img 自体を許可しないため data:image も描画されない", () => {
     const result = sanitizeHTML('<img src="data:image/png;base64,iVBORw0KG">');
-    const img = result.querySelector("img");
-    expect(img).toBeTruthy();
-    expect(img.getAttribute("src")).toBe("data:image/png;base64,iVBORw0KG");
+    expect(result.querySelector("img")).toBeNull();
+  });
+
+  test("制御文字を挟んだ javascript: href も拒否される", () => {
+    const result = sanitizeHTML('<a href="java\tscript:alert(1)">click</a>');
+    expect(result.querySelector("a").getAttribute("href")).toBeNull();
+  });
+
+  test("file:/blob: など http(s)・mailto 以外のスキームは拒否される", () => {
+    const fileResult = sanitizeHTML('<a href="file:///etc/passwd">click</a>');
+    expect(fileResult.querySelector("a").getAttribute("href")).toBeNull();
+    const blobResult = sanitizeHTML('<a href="blob:https://example.com/x">click</a>');
+    expect(blobResult.querySelector("a").getAttribute("href")).toBeNull();
   });
 
   test("https:// の通常 href は通過する", () => {
     const result = sanitizeHTML('<a href="https://example.com">link</a>');
     expect(result.querySelector("a").getAttribute("href")).toBe("https://example.com");
+  });
+
+  test("相対 URL・フラグメント・mailto は通過する", () => {
+    expect(sanitizeHTML('<a href="#t=30">jump</a>').querySelector("a").getAttribute("href")).toBe(
+      "#t=30"
+    );
+    expect(
+      sanitizeHTML('<a href="/watch?v=x">rel</a>').querySelector("a").getAttribute("href")
+    ).toBe("/watch?v=x");
+    expect(
+      sanitizeHTML('<a href="mailto:a@example.com">mail</a>')
+        .querySelector("a")
+        .getAttribute("href")
+    ).toBe("mailto:a@example.com");
   });
 });

@@ -26,15 +26,6 @@ let initDisplayTab, flushDisplaySaves, setThemeActiveFromValue, syncPresets;
 
 function buildOptionsDom() {
   document.body.innerHTML = "";
-  const theme = document.createElement("select");
-  theme.id = "theme";
-  for (const v of ["auto", "light", "dark"]) {
-    const opt = document.createElement("option");
-    opt.value = v;
-    opt.textContent = v;
-    theme.appendChild(opt);
-  }
-  document.body.appendChild(theme);
   const themeCards = document.createElement("div");
   themeCards.id = "themeCards";
   document.body.appendChild(themeCards);
@@ -160,18 +151,46 @@ describe("options-display", () => {
   });
 
   describe("テーマカードのクリックで selectTheme 経由の自動保存", () => {
-    test("dark カード click → theme select の値と .active 反映 + デバウンス保存", async () => {
+    test("dark カード click → .active 反映 + デバウンス保存に theme が含まれる", async () => {
       jest.useFakeTimers();
       initDisplayTab();
       const card = document.querySelector('.theme-card[data-theme="dark"]');
       card.click();
-      expect(document.getElementById("theme").value).toBe("dark");
       expect(card.classList.contains("active")).toBe(true);
+      expect(card.getAttribute("aria-checked")).toBe("true");
       // 300ms デバウンス後に commitSave → set 呼ばれる
       jest.advanceTimersByTime(350);
       await flushMicrotasks();
       const lastCall = mockStorage.setCalls[mockStorage.setCalls.length - 1];
       expect(lastCall.theme).toBe("dark");
+      jest.useRealTimers();
+    });
+
+    test("保存済みテーマを反映した後の他設定保存にも theme が含まれる", async () => {
+      jest.useFakeTimers();
+      initDisplayTab();
+      setThemeActiveFromValue("light");
+      const input = document.getElementById("fontSize");
+      input.value = "16";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      jest.advanceTimersByTime(350);
+      await flushMicrotasks();
+      const lastCall = mockStorage.setCalls[mockStorage.setCalls.length - 1];
+      expect(lastCall.theme).toBe("light");
+      expect(lastCall.fontSize).toBe("16");
+      jest.useRealTimers();
+    });
+
+    test("テーマ未変更でも保存 payload に初期値 auto が含まれる", async () => {
+      jest.useFakeTimers();
+      initDisplayTab();
+      const input = document.getElementById("fontSize");
+      input.value = "16";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      jest.advanceTimersByTime(350);
+      await flushMicrotasks();
+      const lastCall = mockStorage.setCalls[mockStorage.setCalls.length - 1];
+      expect(lastCall.theme).toBe("auto");
       jest.useRealTimers();
     });
 
@@ -193,14 +212,16 @@ describe("options-display", () => {
       initDisplayTab();
       const card = document.querySelector('.theme-card[data-theme="auto"]');
       card.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-      expect(document.getElementById("theme").value).toBe("auto");
+      expect(card.classList.contains("active")).toBe(true);
+      expect(card.getAttribute("aria-checked")).toBe("true");
     });
 
     test("カードに Space キー押下でも選択される", () => {
       initDisplayTab();
       const card = document.querySelector('.theme-card[data-theme="light"]');
       card.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
-      expect(document.getElementById("theme").value).toBe("light");
+      expect(card.classList.contains("active")).toBe(true);
+      expect(card.getAttribute("aria-checked")).toBe("true");
     });
   });
 

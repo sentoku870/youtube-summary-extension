@@ -28,6 +28,7 @@ const THEMES = [
 ];
 
 let isInitialized = false;
+let selectedTheme = "auto";
 
 // ===== テーマカード生成 =====
 function buildThemeCards() {
@@ -62,17 +63,12 @@ function buildThemeCards() {
 }
 
 function selectTheme(value) {
-  const sel = document.getElementById("theme");
-  if (sel) sel.value = value;
-  document.querySelectorAll(".theme-card").forEach(function (c) {
-    const active = c.getAttribute("data-theme") === value;
-    c.classList.toggle("active", active);
-    c.setAttribute("aria-checked", active ? "true" : "false");
-  });
+  setThemeFromValue(value);
   scheduleSave();
 }
 
 function setThemeFromValue(value) {
+  selectedTheme = value;
   document.querySelectorAll(".theme-card").forEach(function (c) {
     const active = c.getAttribute("data-theme") === value;
     c.classList.toggle("active", active);
@@ -121,13 +117,12 @@ function syncPresetActiveState(containerId, currentValue) {
 let saver = null;
 
 function collectDisplayPayload() {
-  const theme = document.getElementById("theme");
   const fontSize = document.getElementById("fontSize");
   const panelHeight = document.getElementById("panelHeight");
   const subtitleLang = document.getElementById("subtitleLang");
   const enableChunking = document.getElementById("enableChunking");
   const payload = {};
-  if (theme) payload[K.THEME] = theme.value;
+  payload[K.THEME] = selectedTheme;
   if (fontSize) payload[K.FONT_SIZE] = fontSize.value;
   if (panelHeight) payload[K.PANEL_HEIGHT] = panelHeight.value;
   if (subtitleLang) payload[K.SUBTITLE_LANG] = subtitleLang.value;
@@ -185,8 +180,6 @@ export function initDisplayTab() {
   });
 
   // change/input で自動保存
-  const themeSel = document.getElementById("theme");
-  if (themeSel) themeSel.addEventListener("change", scheduleSave);
   const fontSize = document.getElementById("fontSize");
   if (fontSize) {
     fontSize.addEventListener("input", function () {

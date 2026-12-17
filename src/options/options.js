@@ -100,13 +100,7 @@ async function loadInitialSettings() {
   const result = await loadAllSettings();
 
   // 表示設定
-  if (result[K.THEME]) {
-    const themeSel = document.getElementById("theme");
-    if (themeSel) themeSel.value = result[K.THEME];
-    setThemeActiveFromValue(result[K.THEME]);
-  } else {
-    setThemeActiveFromValue("auto");
-  }
+  setThemeActiveFromValue(result[K.THEME] || "auto");
   if (result[K.FONT_SIZE]) {
     const fontSize = document.getElementById("fontSize");
     if (fontSize) fontSize.value = result[K.FONT_SIZE];

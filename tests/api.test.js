@@ -544,6 +544,28 @@ describe("fetchWithRetry", () => {
     jest.useRealTimers();
   });
 
+  test("タイムアウト時に fetch が signal.reason の文字列で reject しても即座に YsTimeoutError", async () => {
+    // 実ブラウザの fetch は controller.abort("timeout") の理由（文字列）で reject する
+    global.fetch = jest.fn(function (url, opts) {
+      return new Promise(function (resolve, reject) {
+        if (opts.signal.aborted) {
+          reject(opts.signal.reason);
+          return;
+        }
+        opts.signal.addEventListener("abort", function () {
+          reject(opts.signal.reason);
+        });
+      });
+    });
+
+    jest.useFakeTimers();
+    const promise = fetchWithRetry("https://api.test.com", { headers: {}, body: "{}" }, 3);
+    jest.advanceTimersByTime(30000);
+    await expect(promise).rejects.toBeInstanceOf(YsTimeoutError);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    jest.useRealTimers();
+  });
+
   test("ネットワークエラーでリトライ上限に達した場合は例外を投げる", async () => {
     // 注: フェイクタイマーとmockRejectedValueの組み合わせはJest 29で
     // microtaskのフラッシュ順序問題を起こすため、実タイマーで検証（約1秒）

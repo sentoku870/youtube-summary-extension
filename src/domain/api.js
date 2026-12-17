@@ -33,5 +33,5 @@ export async function callChatAPIStream(messages, config, onChunk, onDone, abort
   const response = await fetchWithRetry(config.apiUrl, fetchOptions, API_MAX_RETRIES_STREAM);
   if (!response.ok) await handleErrorResponse(response);
   const reader = response.body.getReader();
-  await readStream(reader, onChunk, onDone);
+  await readStream(reader, onChunk, onDone, abortSignal);
 }

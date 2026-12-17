@@ -109,6 +109,19 @@ describe("readStream", () => {
     await expect(readStream(reader, onChunk, onDone)).rejects.toBeInstanceOf(YsAbortError);
   });
 
+  test("signal が abort 済みなら abort 理由が文字列でも YsAbortError で throw", async () => {
+    const reader = {
+      read: async function () {
+        throw "parent-aborted";
+      }
+    };
+    const controller = new AbortController();
+    controller.abort("parent-aborted");
+    await expect(
+      readStream(reader, jest.fn(), jest.fn(), controller.signal)
+    ).rejects.toBeInstanceOf(YsAbortError);
+  });
+
   test("reader.read() がその他のエラーを throw した場合も throw", async () => {
     const reader = {
       read: async function () {

@@ -13,8 +13,9 @@ const log = createLogger("api-stream");
  * @param {ReadableStreamDefaultReader} reader - response.body.getReader()
  * @param {Function} onChunk - 累積テキストで呼ばれる (string)
  * @param {Function} onDone - 完了時に呼ばれる (string)
+ * @param {AbortSignal} [signal] - 中断判定用（abort 理由が文字列でも中断として扱う）
  */
-export async function readStream(reader, onChunk, onDone) {
+export async function readStream(reader, onChunk, onDone, signal) {
   const decoder = new TextDecoder();
   let buffer = "";
   let accumulated = "";
@@ -63,7 +64,8 @@ export async function readStream(reader, onChunk, onDone) {
   } catch (e) {
     // エラー/中断時は reader を解放してから throw
     safeCancel();
-    if (e instanceof DOMException && e.name === "AbortError")
+    const abortedBySignal = !!(signal && signal.aborted);
+    if (abortedBySignal || (e instanceof DOMException && e.name === "AbortError"))
       throw new YsAbortError("API応答が中断されました。");
     log.error("SSE stream read error:", e);
     throw e;
