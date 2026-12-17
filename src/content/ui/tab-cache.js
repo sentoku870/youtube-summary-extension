@@ -8,6 +8,7 @@ import { loadSummaryCache } from "../../infrastructure/storage-cache.js";
 import { getCurrentVideoId } from "../../shared/youtube-url.js";
 import { createLogger } from "../../shared/logger.js";
 import { CHAT_HISTORY_SEED_LENGTH } from "../../shared/constants.js";
+import { getTabState, updateTabState } from "./ui-state.js";
 
 const log = createLogger("tab-cache");
 
@@ -38,18 +39,24 @@ export async function loadCachedSummary(mode) {
  * ようにする。chatHistory は保存していないため、長さが不足していれば
  * 空配列にリセット（system seed はチャット開始時に chat.js が再注入）。
  *
- * @param {object} tab - uiState.tabs[mode]
+ * @param {string} mode - タブ ID
  * @param {object} cached - loadCachedSummary の戻り値
  */
-export function applyCachedSummary(tab, cached) {
-  tab.generated = true;
-  tab.content = cached.content || "";
-  tab.modelLabel = cached.modelLabel || "";
-  tab.transcriptCount = cached.transcriptCount || 0;
-  // config は保存していないため null。チャット開始時に再解決される。
-  tab.config = null;
+export function applyCachedSummary(mode, cached) {
+  const tab = getTabState(mode);
+  if (!tab) return false;
+  const patch = {
+    generated: true,
+    content: cached.content || "",
+    modelLabel: cached.modelLabel || "",
+    transcriptCount: cached.transcriptCount || 0,
+    // config は保存していないため null。チャット開始時に再解決される。
+    config: null
+  };
   // chatHistory は保存していない。system ロールのみのシードを入れてチャット可能に。
   if (!Array.isArray(tab.chatHistory) || tab.chatHistory.length < CHAT_HISTORY_SEED_LENGTH) {
-    tab.chatHistory = [];
+    patch.chatHistory = [];
   }
+  updateTabState(mode, patch);
+  return true;
 }

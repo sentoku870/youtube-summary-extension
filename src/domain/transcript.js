@@ -2,11 +2,19 @@
 //  transcript.js — 字幕取得・プリロード・リトライ（ESM版）
 //  Phase A-1/A-2: content/ui への依存を排除 → event-bus に切り替え
 //  これにより domain 層は純粋に content/ui に依存しなくなる。
-//  Phase 2-B: 世代管理（_transcriptGen, _transcriptPromise）の書き込みは
-//  race condition 防止のため直接代入を維持。複数キー同時更新のみ
-//  setSessionState で原子的書き換えを行う。
+//  P1-2: 世代管理・Promise 共有の状態遷移は shared/state.js の
+//  ストア API に委譲し、直接代入を行わない。
 // ============================================================
-import { sessionState as S, setSessionState } from "../shared/state.js";
+import {
+  sessionState as S,
+  setSessionState,
+  getTranscriptGeneration,
+  isTranscriptGenerationCurrent,
+  getTranscriptPromise,
+  setTranscriptPromise,
+  clearTranscriptPromiseIf,
+  setPendingRetry
+} from "../shared/state.js";
 import { loadSubtitleLang } from "../infrastructure/storage-config.js";
 import { emit, INTERNAL_EVENTS } from "../shared/event-bus.js";
 import { fetchYtTranscript } from "./transcript-fetcher/index.js";
@@ -20,20 +28,21 @@ const log = createLogger("transcript");
 export async function fetchTranscript() {
   if (S.preloadedTranscript) return S.preloadedTranscript;
   // 既にロード中のPromiseがあればそれに乗る（競合防止）
-  if (S._transcriptPromise) return S._transcriptPromise;
+  const existingPromise = getTranscriptPromise();
+  if (existingPromise) return existingPromise;
   // T2-E9: 現在の動画世代を capture。完了時に世代が違えば結果を破棄する。
-  const myGen = S._transcriptGen;
+  const myGen = getTranscriptGeneration();
   const promise = (async function () {
     const lang = await loadSubtitleLang();
     const config = lang && lang !== "auto" ? { lang: lang } : undefined;
     const r = await fetchYtTranscript(config);
     return r;
   })();
-  S._transcriptPromise = promise;
+  setTranscriptPromise(promise);
   try {
     const r = await promise;
     // ナビ完了で世代が更新されていたら結果は古い動画のもの → 破棄
-    if (myGen !== S._transcriptGen) {
+    if (!isTranscriptGenerationCurrent(myGen)) {
       log.log("古い字幕取得結果を破棄（世代 mismatch）");
       return null;
     }
@@ -51,7 +60,7 @@ export async function fetchTranscript() {
     }
     return r;
   } finally {
-    if (S._transcriptPromise === promise) S._transcriptPromise = null;
+    clearTranscriptPromiseIf(promise);
   }
 }
 
@@ -60,10 +69,10 @@ export async function preloadTranscript() {
   if (S.transcriptReady) return;
   // T2-E9: プリロード開始時の世代を capture。
   // リトライ中の世代変化も検出する。
-  const myGen = S._transcriptGen;
+  const myGen = getTranscriptGeneration();
   const retries = 3;
   for (let attempt = 1; attempt <= retries; attempt++) {
-    if (myGen !== S._transcriptGen) {
+    if (!isTranscriptGenerationCurrent(myGen)) {
       log.log("プリロード中断（世代 mismatch, attempt=" + attempt + ")");
       return;
     }
@@ -71,7 +80,7 @@ export async function preloadTranscript() {
       const transcript = await fetchTranscript();
       if (transcript && transcript.all && transcript.all.length > 0) {
         // 世代チェック後にだけ state に反映
-        if (myGen !== S._transcriptGen) {
+        if (!isTranscriptGenerationCurrent(myGen)) {
           log.log("古い字幕取得結果を破棄（世代 mismatch at store）");
           return;
         }
@@ -87,7 +96,7 @@ export async function preloadTranscript() {
       log.log("字幕プリロード失敗 (" + attempt + "/" + retries + "):", e.message);
       if (attempt < retries) {
         // Phase 3-7: 動画切替時に世代カウンタが進むとこの await が resolve
-        // されるが、ジェネレータチェック (myGen !== S._transcriptGen) で
+        // されるが、ジェネレータチェック (isTranscriptGenerationCurrent) で
         // 次のループ冒頭で抜けられる。setTimeout のコールバック自体は
         // 走り、network リクエストを開始するが、fetchTranscript 内で
         // 再度世代チェックされ結果は破棄される。早期にループを抜ける
@@ -96,14 +105,14 @@ export async function preloadTranscript() {
         await new Promise(function (r) {
           setTimeout(r, waitMs);
         });
-        if (myGen !== S._transcriptGen) {
+        if (!isTranscriptGenerationCurrent(myGen)) {
           log.log("リトライ待機中に動画切替（世代 mismatch）");
           return;
         }
       }
     }
   }
-  if (myGen !== S._transcriptGen) return;
+  if (!isTranscriptGenerationCurrent(myGen)) return;
   // 全リトライ失敗：UI層はこのイベントを購読して再試行ボタンを表示
   emit(INTERNAL_EVENTS.TRANSCRIPT_FAILED, { reason: "all-retries-exhausted" });
 }
@@ -121,5 +130,5 @@ export async function retryTranscript() {
   emit(INTERNAL_EVENTS.TRANSCRIPT_RETRY, {});
 
   await preloadTranscript();
-  S.pendingRetry = false;
+  setPendingRetry(false);
 }

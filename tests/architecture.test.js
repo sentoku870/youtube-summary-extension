@@ -44,4 +44,27 @@ describe("アーキテクチャ境界", () => {
     expect(source).not.toMatch(/export\s+const\s+uiState/);
     expect(source).not.toMatch(/export\s+function\s+setUiState/);
   });
+
+  test("src は uiState / sessionState を直接書き換えずストア API 経由にする", () => {
+    const allowed = new Set(["content/ui/ui-state.js", "shared/state.js"]);
+    const violations = [];
+    for (const file of collectJsFiles(SRC)) {
+      const rel = path.relative(SRC, file).replace(/\\/g, "/");
+      if (allowed.has(rel)) continue;
+      const source = fs.readFileSync(file, "utf8");
+      const directWrites = source.match(
+        /\b(?:uiState|sessionState)\.[A-Za-z_$][\w$]*\s*(?:=(?!=)|\+=|-=|\+\+|--)/g
+      );
+      if (directWrites) {
+        violations.push(rel + ": " + directWrites.join(", "));
+      }
+      const aliasWrites = source.match(
+        /\bS\.(?:panelEl|activeTab|eventsBound|tabs|tabIds|initialized|lastInitTime|storageOnChangedListener|storageOnChangedCleanupBound)\s*(?:=(?!=)|\+=|-=|\+\+|--)/g
+      );
+      if (aliasWrites) {
+        violations.push(rel + ": " + aliasWrites.join(", "));
+      }
+    }
+    expect(violations).toEqual([]);
+  });
 });

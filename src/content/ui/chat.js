@@ -1,182 +1,16 @@
 // ============================================================
-//  chat.js — チャット送信 / 編集 / クリア
-//  tabs.js から分離。sessionState 経由で状態にアクセスし、
-//  UI ヘルパは ui-chat.js / panel.js へ委譲する。
+//  chat.js — チャット編集 / クリア / 入力イベント
+//  1 ターンの送信制御は chat-turn.js、DOM ヘルパーは chat-dom.js へ分離。
+//  onChatSend / abortChatStream は既存呼び出しとの互換のため re-export する。
 // ============================================================
-import { sessionState, setSessionState } from "../../shared/state.js";
-import { uiState as S } from "./ui-state.js";
+import { sessionState } from "../../shared/state.js";
+import { uiState as S, truncateChatHistory } from "./ui-state.js";
 import { getEl } from "./panel.js";
-import {
-  appendChatMessage,
-  appendAssistantPlaceholder,
-  updateChatMessageBody,
-  scrollContentToElement
-} from "./ui-chat.js";
-import { runChatCompletion, isSilentChatError } from "../../domain/chat.js";
-import { linkAbortSignal } from "../../shared/abort-chain.js";
+import { abortChatStream, onChatSend } from "./chat-turn.js";
+import { renderChatHistory, resetChatInputHeight } from "./chat-dom.js";
 import { CHAT_HISTORY_SEED_LENGTH } from "../../shared/constants.js";
 
-/**
- * 進行中のチャット応答を中断する。
- * 動画切り替え時などに呼び出すことを想定。
- */
-export function abortChatStream() {
-  if (sessionState.chatAbortController) {
-    sessionState.chatAbortController.abort();
-  }
-  if (sessionState.chatAbortChain) {
-    sessionState.chatAbortChain.disconnect();
-  }
-  setSessionState({
-    chatAbortController: null,
-    chatAbortChain: null
-  });
-}
-
-// ===== チャット入力欄の高さ自動リサイズ =====
-// 1行〜max-height(8em相当)の範囲で伸縮。max-height 到達後は入力欄内部でスクロール。
-function resetChatInputHeight(el) {
-  if (!el) return;
-  el.style.height = "auto";
-  const maxStr = getComputedStyle(el).maxHeight;
-  const maxPx = parseFloat(maxStr);
-  const next = isNaN(maxPx) ? el.scrollHeight : Math.min(el.scrollHeight, maxPx);
-  el.style.height = next + "px";
-}
-
-// ===== チャット送信ヘルパ =====
-// Phase 3-4: onChatSend を「入力準備」「ターン実行」「組み合わせ」の
-// 3 関数に分割し、各層の責務を明確化する。
-
-/**
- * 入力欄の値を読み取り、チャット送信の準備をする。
- * - chatBusy なら早期 return
- * - 空テキストなら早期 return
- * - 入力欄をクリア＆高さリセット
- * - アクティブタブが未生成ならエラー表示して return
- * - ユーザーメッセージを chatHistory に push
- * @returns {object|null} { tab, input, controller, placeholder } または null
- */
-function prepareChatTurn() {
-  if (sessionState.chatBusy) return null;
-  // 再生成中はチャット送信をブロックする。「先に要約・分析を生成して
-  // ください」の誤メッセージを DOM に残し state と不整合になる問題を
-  // 防ぐ (regenerate() の finally で false に戻る)。
-  if (sessionState.isRegenerating) return null;
-  const input = getEl("#ys-chatInput");
-  const text = input ? input.value.trim() : "";
-  if (!text) return null;
-  if (input) {
-    input.value = "";
-    resetChatInputHeight(input);
-  }
-
-  const mode = S.activeTab;
-  const tab = S.tabs[mode];
-  if (!tab || !tab.generated) {
-    appendChatMessage("assistant", "[エラー] 先に要約・分析を生成してください。");
-    return null;
-  }
-
-  // editIndex = 追加前の chatHistory 長。編集ボタンの data-edit-index と対応
-  const editIndex = tab.chatHistory.length;
-  // state push を先に行い、appendChatMessage が throw した場合は pop で
-  // ロールバック（state と DOM の不整合を防ぐ）
-  tab.chatHistory.push({ role: "user", content: text });
-  let userMsg;
-  try {
-    userMsg = appendChatMessage("user", text, { editIndex: editIndex });
-  } catch (e) {
-    tab.chatHistory.pop();
-    throw e;
-  }
-
-  // 進行中のチャットがあれば中断して新しいリクエストを開始
-  abortChatStream();
-  // 親（要約セッション）の abort に連動：動画切替時にチャットも自動中断される
-  const chain = linkAbortSignal(
-    sessionState.abortController && sessionState.abortController.signal
-  );
-  const controller = chain.controller;
-  setSessionState({
-    chatAbortController: controller,
-    chatAbortChain: chain,
-    chatBusy: true
-  });
-  if (input) input.readOnly = true;
-
-  // AI回答の空枠を作成。
-  // その後「ユーザー質問の上端」にスクロールすることで、ビューポート構成:
-  //   上: 質問送信内容 → 下: AI回答の先頭
-  //   上にスクロール: 前回の出力 / 下にスクロール: 回答の続き
-  const placeholder = appendAssistantPlaceholder();
-  if (userMsg && userMsg.div) scrollContentToElement(userMsg.div);
-
-  return { mode: mode, tab: tab, input: input, controller: controller, placeholder: placeholder };
-}
-
-/**
- * 1 ターン分のチャット API 実行（abort 制御込み）。
- * 設定解決・トークン予算・ストリーミングは domain/chat.js に委譲する。
- * @param {object} ctx - { mode, tab, input, controller, placeholder }
- */
-async function executeChatTurn(ctx) {
-  const { mode, tab, controller, placeholder } = ctx;
-  const render = function (text) {
-    if (placeholder) updateChatMessageBody(placeholder.body, text || "");
-  };
-
-  try {
-    const result = await runChatCompletion({
-      history: tab.chatHistory,
-      config: tab.config,
-      mode: mode,
-      signal: controller.signal,
-      onRender: render,
-      onComplete: function (content) {
-        tab.chatHistory.push({ role: "assistant", content: content });
-      }
-    });
-    if (!result.ok && result.reason === "no-config") {
-      render("[エラー] API設定がされていません。");
-    }
-  } catch (e) {
-    if (isSilentChatError(e)) return;
-    if (placeholder) updateChatMessageBody(placeholder.body, "[エラー] " + e.message);
-  }
-}
-
-/**
- * チャット送信 finally ブロック：controller / busy / readOnly / abort chain を解放する。
- */
-function finalizeChatTurn(ctx) {
-  const { controller, input } = ctx;
-  // コントローラがまだ自分を指している場合のみクリア
-  if (sessionState.chatAbortController === controller) {
-    setSessionState({ chatAbortController: null });
-  }
-  setSessionState({ chatBusy: false });
-  if (input) {
-    input.readOnly = false;
-    input.focus();
-  }
-  // 親 abort との連動を解除（次の送信に備えてリセット）
-  if (sessionState.chatAbortChain) {
-    sessionState.chatAbortChain.disconnect();
-    setSessionState({ chatAbortChain: null });
-  }
-}
-
-// ===== チャット送信 =====
-export async function onChatSend() {
-  const ctx = prepareChatTurn();
-  if (!ctx) return;
-  try {
-    await executeChatTurn(ctx);
-  } finally {
-    finalizeChatTurn(ctx);
-  }
-}
+export { abortChatStream, onChatSend };
 
 // ===== ユーザー質問の編集 =====
 // 該当インデックス以降の chatHistory（その質問＋以降のAI回答）を削除し、
@@ -190,7 +24,7 @@ export function handleEditUserMessage(idx) {
   const originalMsg = tab.chatHistory[idx];
   const originalText = originalMsg ? originalMsg.content : "";
 
-  tab.chatHistory = tab.chatHistory.slice(0, idx);
+  truncateChatHistory(S.activeTab, idx);
   rerenderChatOnly();
 
   const input = getEl("#ys-chatInput");
@@ -206,15 +40,8 @@ export function handleEditUserMessage(idx) {
 function rerenderChatOnly() {
   const chatHistory = getEl("#ys-chatHistory");
   if (!chatHistory) return;
-  chatHistory.innerHTML = "";
   const tab = S.tabs[S.activeTab];
-  if (!tab) return;
-  for (let i = CHAT_HISTORY_SEED_LENGTH; i < tab.chatHistory.length; i++) {
-    const msg = tab.chatHistory[i];
-    if (msg.role === "user" || msg.role === "assistant") {
-      appendChatMessage(msg.role, msg.content, { editIndex: i });
-    }
-  }
+  renderChatHistory(chatHistory, tab);
 }
 
 // ===== チャットクリアボタン用ハンドラ =====
@@ -223,7 +50,7 @@ function rerenderChatOnly() {
 export function clearChatHistory() {
   if (sessionState.chatBusy) return;
   const tab = S.tabs[S.activeTab];
-  if (tab) tab.chatHistory = tab.chatHistory.slice(0, CHAT_HISTORY_SEED_LENGTH);
+  if (tab) truncateChatHistory(S.activeTab, CHAT_HISTORY_SEED_LENGTH);
   const hist = getEl("#ys-chatHistory");
   if (hist) hist.innerHTML = "";
   const chatInput = getEl("#ys-chatInput");

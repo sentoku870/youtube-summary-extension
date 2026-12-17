@@ -18,7 +18,27 @@ jest.mock("../src/shared/state.js", function () {
     // テストでは実オブジェクトへの反映を保証するため素通しにする。
     setSessionState: jest.fn(function (patch) {
       Object.assign(mockSessionState, patch);
-    })
+    }),
+    getTranscriptGeneration: function () {
+      return mockSessionState._transcriptGen;
+    },
+    isTranscriptGenerationCurrent: function (gen) {
+      return mockSessionState._transcriptGen === gen;
+    },
+    getTranscriptPromise: function () {
+      return mockSessionState._transcriptPromise;
+    },
+    setTranscriptPromise: function (promise) {
+      mockSessionState._transcriptPromise = promise;
+    },
+    clearTranscriptPromiseIf: function (promise) {
+      if (mockSessionState._transcriptPromise === promise) {
+        mockSessionState._transcriptPromise = null;
+      }
+    },
+    setPendingRetry: function (value) {
+      mockSessionState.pendingRetry = !!value;
+    }
   };
 });
 

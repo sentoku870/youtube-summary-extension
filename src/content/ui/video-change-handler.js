@@ -4,7 +4,7 @@
 //  動画切替時の DOM / タブ状態リセットをここで行う。
 // ============================================================
 import { on, INTERNAL_EVENTS } from "../../shared/event-bus.js";
-import { uiState, setUiState } from "./ui-state.js";
+import { uiState, setUiState, updateTabState } from "./ui-state.js";
 import { updateTabActive } from "./tabs-ui.js";
 import { clearSummaryContent } from "./ui-summary.js";
 import { hideProgress } from "./ui-progress.js";
@@ -16,11 +16,8 @@ export function handleVideoChanged() {
 
   const tabs = uiState.tabs || {};
   (uiState.tabIds || TAB_IDS).forEach(function (id) {
-    const tab = tabs[id];
-    if (tab) {
-      tab.generated = false;
-      tab.content = "";
-      tab.chatHistory = [];
+    if (tabs[id]) {
+      updateTabState(id, { generated: false, content: "", chatHistory: [] });
     }
   });
   setUiState({ activeTab: null });

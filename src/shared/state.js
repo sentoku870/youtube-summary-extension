@@ -50,6 +50,50 @@ export function setSessionState(patch) {
   Object.assign(sessionState, patch);
 }
 
+// ===== 世代カウンタ / 非同期処理の状態遷移（直接代入を禁止する） =====
+export function nextSwitchGeneration() {
+  sessionState._switchGen += 1;
+  return sessionState._switchGen;
+}
+
+export function isSwitchGenerationCurrent(gen) {
+  return sessionState._switchGen === gen;
+}
+
+export function getTranscriptGeneration() {
+  return sessionState._transcriptGen;
+}
+
+export function isTranscriptGenerationCurrent(gen) {
+  return sessionState._transcriptGen === gen;
+}
+
+export function getTranscriptPromise() {
+  return sessionState._transcriptPromise;
+}
+
+export function setTranscriptPromise(promise) {
+  sessionState._transcriptPromise = promise;
+}
+
+export function clearTranscriptPromiseIf(promise) {
+  if (sessionState._transcriptPromise === promise) {
+    sessionState._transcriptPromise = null;
+  }
+}
+
+export function resetTranscriptSession() {
+  setSessionState({
+    preloadedTranscript: null,
+    transcriptReady: false,
+    _transcriptGen: (sessionState._transcriptGen || 0) + 1
+  });
+}
+
+export function setPendingRetry(value) {
+  setSessionState({ pendingRetry: !!value });
+}
+
 /**
  * セッション状態を初期値にリセット
  * 動画切替時に呼ぶ

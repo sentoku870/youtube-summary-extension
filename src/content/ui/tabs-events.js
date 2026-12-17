@@ -4,7 +4,7 @@
 //  タブボタン click / チャット送信 / 編集 / 再生成 / コピー / storage.onChanged
 //  の DOM イベント登録を一元化し、業務処理は controllers へ委譲する。
 // ============================================================
-import { uiState as S } from "./ui-state.js";
+import { uiState as S, setUiState } from "./ui-state.js";
 import { getEl } from "./panel.js";
 import { TAB_IDS } from "../../shared/constants.js";
 import { createLogger } from "../../shared/logger.js";
@@ -37,7 +37,7 @@ function copyContent() {
 // ===== イベントバインド =====
 export function bindEvents() {
   if (S.eventsBound) return;
-  S.eventsBound = true;
+  setUiState({ eventsBound: true });
 
   (S.tabIds || TAB_IDS).forEach(function (id) {
     const btn = getEl("#ys-btn-" + id);

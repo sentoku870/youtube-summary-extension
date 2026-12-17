@@ -30,6 +30,53 @@ export function resetInitGuard() {
 }
 
 /**
+ * タブ状態を取得する（存在しない場合は null）。
+ */
+export function getTabState(mode) {
+  return uiState.tabs[mode] || null;
+}
+
+/**
+ * タブ状態を patch で更新する（直接代入を ui-state モジュールに閉じ込める）。
+ */
+export function updateTabState(mode, patch) {
+  const tab = uiState.tabs[mode];
+  if (!tab) return false;
+  Object.assign(tab, patch);
+  return true;
+}
+
+/**
+ * タブのチャット履歴末尾へメッセージを追加する。
+ */
+export function appendChatMessageToHistory(mode, message) {
+  const tab = uiState.tabs[mode];
+  if (!tab) return false;
+  if (!Array.isArray(tab.chatHistory)) tab.chatHistory = [];
+  tab.chatHistory.push(message);
+  return true;
+}
+
+/**
+ * タブのチャット履歴末尾からメッセージを取り除く（ロールバック用）。
+ */
+export function popChatMessageFromHistory(mode) {
+  const tab = uiState.tabs[mode];
+  if (!tab || !Array.isArray(tab.chatHistory)) return null;
+  return tab.chatHistory.pop();
+}
+
+/**
+ * タブのチャット履歴を先頭 length 件に切り詰める。
+ */
+export function truncateChatHistory(mode, length) {
+  const tab = uiState.tabs[mode];
+  if (!tab) return false;
+  tab.chatHistory = tab.chatHistory.slice(0, length);
+  return true;
+}
+
+/**
  * パネル・タブ UI 状態の初期値を生成する。
  */
 export function createInitialTabState() {

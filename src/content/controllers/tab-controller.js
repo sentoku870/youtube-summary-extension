@@ -3,7 +3,7 @@
 //  DOM イベント登録 (tabs-events.js) から業務処理を分離する。
 // ============================================================
 import { setSessionState } from "../../shared/state.js";
-import { uiState as S } from "../ui/ui-state.js";
+import { uiState as S, updateTabState } from "../ui/ui-state.js";
 import { createLogger } from "../../shared/logger.js";
 import { abortChatStream, resetChatHistoryDom } from "../ui/chat.js";
 import { setSummaryRaw, updateInfoLabel, hideChatArea } from "../ui/ui-summary.js";
@@ -42,9 +42,7 @@ export async function regenerateActiveTab() {
   abortCurrentStream();
   abortChatStream();
 
-  tab.generated = false;
-  tab.content = "";
-  tab.chatHistory = [];
+  updateTabState(mode, { generated: false, content: "", chatHistory: [] });
 
   // state と DOM の両方を空にする。state だけだと古い Q&A が
   // 画面上に残って見えてしまう。

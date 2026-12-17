@@ -20,9 +20,9 @@ import {
   showCopyButton,
   focusChatInput
 } from "./ui-buttons.js";
-import { appendChatMessage } from "./ui-chat.js";
+import { renderChatHistory } from "./chat-dom.js";
 import { loadButtonTitle } from "../../infrastructure/storage-config.js";
-import { CHAT_HISTORY_SEED_LENGTH, TAB_IDS } from "../../shared/constants.js";
+import { TAB_IDS } from "../../shared/constants.js";
 
 // ===== タブUI更新（ドット表示） =====
 export function updateTabUI() {
@@ -77,13 +77,7 @@ export function renderTabContent(mode) {
   showChatArea();
 
   if (chatHistory) {
-    chatHistory.innerHTML = "";
-    for (let i = CHAT_HISTORY_SEED_LENGTH; i < tab.chatHistory.length; i++) {
-      const msg = tab.chatHistory[i];
-      if (msg.role === "user" || msg.role === "assistant") {
-        appendChatMessage(msg.role, msg.content, { editIndex: i });
-      }
-    }
+    renderChatHistory(chatHistory, tab);
   }
   focusChatInput();
 }

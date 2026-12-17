@@ -4,7 +4,7 @@
 //  session 状態を破棄して VIDEO_CHANGED を発行する。
 //  UI / AI 側のリセット処理は購読者に委譲する。
 // ============================================================
-import { sessionState, resetSession, setSessionState } from "../../shared/state.js";
+import { resetSession, resetTranscriptSession } from "../../shared/state.js";
 import { resetInitGuard } from "../ui/ui-state.js";
 import { getActiveVideoId, setActiveVideoId } from "./video-state.js";
 import { isYouTubeWatchPage, getCurrentVideoId } from "../../shared/youtube-url.js";
@@ -23,11 +23,7 @@ export function setSafeInit(fn) {
 
 // ===== 字幕プリロード状態のリセット（index.js 起動フック用） =====
 export function resetTranscript() {
-  setSessionState({
-    preloadedTranscript: null,
-    transcriptReady: false,
-    _transcriptGen: (sessionState._transcriptGen || 0) + 1
-  });
+  resetTranscriptSession();
 }
 
 // ===== 動画切替時のフルリセット =====

@@ -203,6 +203,13 @@ describe("model-card", () => {
       // 例外を投げない
       await expect(renderModelList()).resolves.toBeUndefined();
     });
+
+    test("#modelList が最初から無いモジュールでも lazy 解決して noop", async () => {
+      document.body.innerHTML = "";
+      jest.resetModules();
+      const fresh = require("../src/options/model-card.js");
+      await expect(fresh.renderModelList()).resolves.toBeUndefined();
+    });
   });
 
   describe("setFormContainer", () => {

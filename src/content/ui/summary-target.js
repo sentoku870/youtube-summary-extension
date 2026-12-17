@@ -3,23 +3,24 @@
 //  ドメイン層が UI 状態の内部形を知らずに結果を反映できるよう、
 //  isActive / applyResult だけを公開する。
 // ============================================================
-import { uiState } from "./ui-state.js";
+import { uiState, updateTabState } from "./ui-state.js";
 
 export function createSummaryTarget(mode) {
-  const tab = uiState.tabs[mode];
-  if (!tab) return null;
+  if (!uiState.tabs[mode]) return null;
 
   return {
     isActive: function () {
       return uiState.activeTab === mode;
     },
     applyResult: function (result) {
-      tab.generated = true;
-      tab.content = result.content;
-      tab.config = result.config;
-      tab.modelLabel = result.modelLabel;
-      tab.transcriptCount = result.transcriptCount;
-      tab.chatHistory = result.chatHistory;
+      updateTabState(mode, {
+        generated: true,
+        content: result.content,
+        config: result.config,
+        modelLabel: result.modelLabel,
+        transcriptCount: result.transcriptCount,
+        chatHistory: result.chatHistory
+      });
     }
   };
 }

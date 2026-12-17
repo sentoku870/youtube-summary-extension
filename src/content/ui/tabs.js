@@ -9,7 +9,7 @@
 //  キャッシュ復元は tab-cache.js に委譲する。
 //  Phase 2-B: uiState の書き込みを setUiState 経由に統一。
 // ============================================================
-import { sessionState } from "../../shared/state.js";
+import { nextSwitchGeneration, isSwitchGenerationCurrent } from "../../shared/state.js";
 import { uiState as S, setUiState } from "./ui-state.js";
 import { setActiveVideoId } from "../nav/video-state.js";
 import { getEl } from "./panel.js";
@@ -51,7 +51,7 @@ export async function switchTab(mode) {
 
   // 呼び出しに固有の世代番号。後の finally で
   //   「自分が最新世代である場合のみ」ボタン状態を復元するために使う。
-  const myGen = ++sessionState._switchGen;
+  const myGen = nextSwitchGeneration();
 
   if (S.activeTab === mode) {
     panel.style.display = "none";
@@ -80,8 +80,8 @@ export async function switchTab(mode) {
     const cached = await loadCachedSummary(mode);
     if (cached) {
       // await を経ている間に別タブが押された場合、古い呼び出しは破棄
-      if (myGen !== sessionState._switchGen) return;
-      applyCachedSummary(tab, cached);
+      if (!isSwitchGenerationCurrent(myGen)) return;
+      applyCachedSummary(mode, cached);
       renderTabContent(mode);
       updateTabUI();
       if (btn) {
@@ -102,7 +102,7 @@ export async function switchTab(mode) {
       // applyButtonTitles → enableAllButtons が他タブの処理中ボタンを
       // 巻き込まないように何もしない。ボタン状態の復元は
       // 最新世代の switchTab が最終的に行う。
-      if (myGen === sessionState._switchGen) {
+      if (isSwitchGenerationCurrent(myGen)) {
         if (btn) {
           btn.disabled = false;
           applyButtonTitles();

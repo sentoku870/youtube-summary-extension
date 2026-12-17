@@ -3,15 +3,21 @@
 //  字幕がコンテキスト上限に収まる場合は単一ストリームで要約する。
 //  上限超過時は enableChunking が有効なら自動で Map-Reduce 経路へ切り替える。
 //  ストリーミング描画の共通実行は domain/streaming.js へ委譲する。
+//  メッセージ生成は ai/messages.js、タイムアウト配線は ai/timeouts.js へ分離。
 // ============================================================
 import { getAvailableTokens, estimateTokens, splitIntoChunks } from "../../shared/token-budget.js";
 import { MIN_CHUNK_TOKENS, MAX_CHUNKS, STREAM_THROTTLE_MS } from "../../shared/constants.js";
 import { getUiAdapter } from "../ports.js";
-import { createTimeoutPromise } from "../ai-utils.js";
 import { processMapReduce } from "../ai-map-reduce.js";
 import { resolveModelContextWindow } from "../model-context.js";
 import { runThrottledStream } from "../streaming.js";
 import { loadEnableChunking } from "../../infrastructure/storage-config.js";
+import { createAbortableTimeout } from "./timeouts.js";
+import {
+  buildOverflowMessage,
+  buildBudgetTooSmallMessage,
+  buildTooManyChunksMessage
+} from "./messages.js";
 
 export { STREAM_THROTTLE_MS };
 
@@ -61,85 +67,14 @@ export async function runSingleStream(config, prompt, baseUser, signal, summaryT
     { role: "system", content: prompt },
     { role: "user", content: baseUser }
   ];
-  const timeout = createTimeoutPromise();
-  // タイムアウト発火時に controller を abort() して裏の fetch を停止する。
-  // Map-Reduce 経路と同じ安全策を単一ストリームにも適用。
-  const timeoutP = timeout.promise.catch(function (e) {
-    if (controller && !controller.signal.aborted) {
-      try {
-        controller.abort("timeout");
-      } catch {
-        /* ignore */
-      }
-    }
-    throw e;
-  });
+  const timeout = createAbortableTimeout(controller, "timeout");
   let accumulated;
   try {
-    accumulated = await processSingleStream(messages, config, signal, summaryTextEl, {
-      promise: timeoutP,
-      cancel: timeout.cancel.bind(timeout)
-    });
+    accumulated = await processSingleStream(messages, config, signal, summaryTextEl, timeout);
   } finally {
     timeout.cancel();
   }
   return accumulated;
-}
-
-/**
- * コンテキスト上限超過時のユーザー向けメッセージを組み立てる。
- */
-function buildOverflowMessage(config, estimatedTokens, availableTokens) {
-  const model = (config && config.apiModel) || "(unknown)";
-  return (
-    "字幕が長すぎるため要約できません。" +
-    "モデル: " +
-    model +
-    "（推定 " +
-    estimatedTokens +
-    " トークン / 上限 " +
-    availableTokens +
-    " トークン）" +
-    "モデル設定の Context Window に実際の上限を入力するか、maxTokens を減らすか、" +
-    "詳細設定の「字幕が上限を超えたら自動で分割要約する」を有効にするか、" +
-    "コンテキスト上限の大きなモデルをご利用ください。"
-  );
-}
-
-/**
- * トークン予算不足時のユーザー向けメッセージを組み立てる。
- * maxTokens が大きすぎる / Context Window が小さすぎる設定ミスが原因。
- */
-function buildBudgetTooSmallMessage(config, estimatedTokens, availableTokens) {
-  const model = (config && config.apiModel) || "(unknown)";
-  return (
-    "字幕を分割して要約するためのトークン予算が不足しています。" +
-    "モデル: " +
-    model +
-    "（推定 " +
-    estimatedTokens +
-    " トークン / 入力上限 " +
-    availableTokens +
-    " トークン）。" +
-    "Max Tokens が大きすぎるか Context Window が小さすぎます。" +
-    "Max Tokens を減らすか、モデル設定の Context Window に実際の上限を入力してください。"
-  );
-}
-
-/**
- * 分割数が上限を超えた場合のユーザー向けメッセージを組み立てる。
- */
-function buildTooManyChunksMessage(chunkCount, availableTokens) {
-  return (
-    "字幕が長すぎるため、分割数が上限（" +
-    MAX_CHUNKS +
-    "）を超えました（" +
-    chunkCount +
-    " チャンク / 入力上限 " +
-    availableTokens +
-    " トークン）。" +
-    "Context Window の設定を確認するか、より大きなコンテキスト上限のモデルをご利用ください。"
-  );
 }
 
 /**
@@ -222,37 +157,15 @@ export async function runSummary(ctx, controller, signal, summaryTextEl) {
   }
 
   ui.showProgress("字幕が上限を超えるため分割して要約中...");
-  const workerTimeout = createTimeoutPromise();
   // タイムアウト発火時に controller を abort() して worker / merge を停止する。
   // worker 内の processSingleChunk → callChatAPINonStream は同じ signal を
   // 受け取っているため、abort された瞬間に次の API コールは即座に中断される。
-  const workerTimeoutAbort = workerTimeout.promise.catch(function (e) {
-    if (controller && !controller.signal.aborted) {
-      try {
-        controller.abort("timeout");
-      } catch {
-        /* ignore */
-      }
-    }
-    throw e;
-  });
-  workerTimeoutAbort.catch(function () {});
+  const workerTimeout = createAbortableTimeout(controller, "timeout", { suppressUnhandled: true });
   // merge 段階では独立したタイムアウトを使う。workerTimeout は worker 終了時点で
   // 既に settle 済みのため、merge に流用すると制限時間内に merge を停止できない。
-  const mergeTimeout = createTimeoutPromise();
-  const mergeTimeoutAbort = mergeTimeout.promise.catch(function (e) {
-    if (controller && !controller.signal.aborted) {
-      try {
-        controller.abort("merge-timeout");
-      } catch {
-        /* ignore */
-      }
-    }
-    throw e;
+  const mergeTimeout = createAbortableTimeout(controller, "merge-timeout", {
+    suppressUnhandled: true
   });
-  // worker 段階でタイムアウトした場合は merge 段階に到達せず消費されないため、
-  // 未処理 Promise rejection にならないようハンドラを付けておく。
-  mergeTimeoutAbort.catch(function () {});
   let accumulated;
   try {
     accumulated = await processMapReduce(
@@ -260,9 +173,9 @@ export async function runSummary(ctx, controller, signal, summaryTextEl) {
       config,
       signal,
       prompt,
-      { promise: workerTimeoutAbort, cancel: workerTimeout.cancel.bind(workerTimeout) },
+      workerTimeout,
       summaryTextEl,
-      { promise: mergeTimeoutAbort, cancel: mergeTimeout.cancel.bind(mergeTimeout) }
+      mergeTimeout
     );
   } finally {
     workerTimeout.cancel();
