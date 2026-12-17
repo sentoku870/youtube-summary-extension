@@ -6,6 +6,7 @@
 // ============================================================
 import { callChatAPIStream } from "../api.js";
 import { getAvailableTokens, estimateTokens, splitIntoChunks } from "../../shared/utils.js";
+import { MIN_CHUNK_TOKENS, MAX_CHUNKS } from "../../shared/constants.js";
 import { createRafThrottle } from "../../shared/raf-throttle.js";
 import { getUiAdapter } from "../ports.js";
 import { createTimeoutPromise } from "../ai-utils.js";
@@ -121,6 +122,42 @@ function buildOverflowMessage(config, estimatedTokens, availableTokens) {
 }
 
 /**
+ * トークン予算不足時のユーザー向けメッセージを組み立てる。
+ * maxTokens が大きすぎる / Context Window が小さすぎる設定ミスが原因。
+ */
+function buildBudgetTooSmallMessage(config, estimatedTokens, availableTokens) {
+  const model = (config && config.apiModel) || "(unknown)";
+  return (
+    "字幕を分割して要約するためのトークン予算が不足しています。" +
+    "モデル: " +
+    model +
+    "（推定 " +
+    estimatedTokens +
+    " トークン / 入力上限 " +
+    availableTokens +
+    " トークン）。" +
+    "Max Tokens が大きすぎるか Context Window が小さすぎます。" +
+    "Max Tokens を減らすか、モデル設定の Context Window に実際の上限を入力してください。"
+  );
+}
+
+/**
+ * 分割数が上限を超えた場合のユーザー向けメッセージを組み立てる。
+ */
+function buildTooManyChunksMessage(chunkCount, availableTokens) {
+  return (
+    "字幕が長すぎるため、分割数が上限（" +
+    MAX_CHUNKS +
+    "）を超えました（" +
+    chunkCount +
+    " チャンク / 入力上限 " +
+    availableTokens +
+    " トークン）。" +
+    "Context Window の設定を確認するか、より大きなコンテキスト上限のモデルをご利用ください。"
+  );
+}
+
+/**
  * 要約実行（単一経路 / Map-Reduce フォールバック振り分け）
  * 字幕が availableTokens 以内なら単一ストリームで要約する。
  * 上限超過時 (enableChunking=true): 字幕を splitIntoChunks で分割し、
@@ -166,6 +203,14 @@ export async function runSummary(ctx, controller, signal, summaryTextEl) {
     return { accumulated: accumulated, userMessage: baseUser };
   }
 
+  // 1 チャンクあたりの予算が小さすぎると極小チャンクが大量発生して
+  // API リクエスト爆発になるため、分割前に設定ミスとして停止する。
+  if (availableTokens < MIN_CHUNK_TOKENS) {
+    ui.hideProgress();
+    ui.showError(buildBudgetTooSmallMessage(config, estimatedTokens, availableTokens));
+    return { accumulated: null, userMessage: baseUser };
+  }
+
   if (!enableChunking) {
     ui.hideProgress();
     ui.showError(buildOverflowMessage(config, estimatedTokens, availableTokens));
@@ -174,6 +219,11 @@ export async function runSummary(ctx, controller, signal, summaryTextEl) {
 
   // ===== Map-Reduce 経路（上限超過時の自動フォールバック）=====
   const chunks = splitIntoChunks(transcriptText, availableTokens);
+  if (chunks.length > MAX_CHUNKS) {
+    ui.hideProgress();
+    ui.showError(buildTooManyChunksMessage(chunks.length, availableTokens));
+    return { accumulated: null, userMessage: baseUser };
+  }
   if (chunks.length <= 1) {
     const accumulated = await runSingleStream(
       config,

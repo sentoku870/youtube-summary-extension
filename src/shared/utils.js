@@ -44,12 +44,21 @@ export function estimateTokens(text) {
 // 検出キーの配列（順序重要: より具体的なパターンを先に評価）
 const MODEL_CONTEXT_KEYS = Object.freeze([
   ["gpt-4o", 128000],
+  ["gpt-4.1", 1000000],
   ["gpt-4-turbo", 128000],
   ["gpt-4", 8192],
   ["gpt-3.5", 16384],
+  ["gpt-5", 400000],
+  ["o1", 200000],
+  ["o3", 200000],
+  ["o4", 200000],
   ["claude-3.5", 200000],
   ["claude-3", 200000],
-  ["deepseek", 1000000],
+  ["claude-sonnet", 200000],
+  ["claude-opus", 200000],
+  ["claude-haiku", 200000],
+  ["claude-4", 200000],
+  ["deepseek", 65536],
   ["gemini", 1000000],
   ["command", 128000]
 ]);
@@ -158,6 +167,101 @@ export function isYouTubeWatchPage(href) {
   if (url.pathname === "/watch") return true;
   if (url.pathname.indexOf("/shorts/") === 0) return true;
   return false;
+}
+
+// ===== トークン予算に収まるようテキストを切り詰める =====
+// 先頭から最大 maxTokens に収まる最長のプレフィックスを返す。
+export function truncateToTokenBudget(text, maxTokens) {
+  if (!text) return "";
+  const budget = Math.floor(Number(maxTokens));
+  if (!Number.isFinite(budget) || budget <= 0) return "";
+  const raw = String(text);
+  if (estimateTokens(raw) <= budget) return raw;
+  const codePoints = Array.from(raw);
+  let lo = 0;
+  let hi = codePoints.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (estimateTokens(codePoints.slice(0, mid).join("")) <= budget) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return codePoints.slice(0, lo).join("");
+}
+
+// ===== チャット履歴をトークン上限内に収める =====
+// 先頭の system メッセージは保持し、新しいメッセージから優先して残す。
+// 上限内に収まる場合は元の配列参照をそのまま返す（無駄なコピーを避ける）。
+const CHAT_MESSAGE_OVERHEAD_TOKENS = 4;
+
+function chatMessageTokens(message) {
+  const content = message && message.content ? message.content : "";
+  return estimateTokens(content) + CHAT_MESSAGE_OVERHEAD_TOKENS;
+}
+
+export function trimChatHistory(history, maxTokens) {
+  if (!Array.isArray(history)) return [];
+  const budget = Math.floor(Number(maxTokens));
+  if (!Number.isFinite(budget) || budget <= 0) return history;
+
+  let total = 0;
+  for (let i = 0; i < history.length; i++) {
+    total += chatMessageTokens(history[i]);
+  }
+  if (total <= budget) return history;
+
+  const pinned = [];
+  let idx = 0;
+  while (idx < history.length && history[idx] && history[idx].role === "system") {
+    pinned.push(history[idx]);
+    idx++;
+  }
+
+  let used = 0;
+  for (let i = 0; i < pinned.length; i++) {
+    used += chatMessageTokens(pinned[i]);
+  }
+  let pinnedOut = pinned;
+  if (used > budget) {
+    const perMessage = Math.max(
+      1,
+      Math.floor(budget / pinned.length) - CHAT_MESSAGE_OVERHEAD_TOKENS
+    );
+    pinnedOut = pinned.map(function (m) {
+      return Object.assign({}, m, {
+        content: truncateToTokenBudget(m.content, perMessage)
+      });
+    });
+    used = 0;
+    for (let i = 0; i < pinnedOut.length; i++) {
+      used += chatMessageTokens(pinnedOut[i]);
+    }
+  }
+
+  const rest = history.slice(idx);
+  const keptReversed = [];
+  for (let j = rest.length - 1; j >= 0; j--) {
+    const message = rest[j];
+    const cost = chatMessageTokens(message);
+    if (used + cost <= budget) {
+      keptReversed.push(message);
+      used += cost;
+      continue;
+    }
+    if (keptReversed.length === 0) {
+      const remaining = Math.max(1, budget - used - CHAT_MESSAGE_OVERHEAD_TOKENS);
+      keptReversed.push(
+        Object.assign({}, message, {
+          content: truncateToTokenBudget(message.content, remaining)
+        })
+      );
+    }
+    break;
+  }
+
+  return pinnedOut.concat(keptReversed.reverse());
 }
 
 // ===== 字幕テキストをトークン制限内でチャンク分割 =====

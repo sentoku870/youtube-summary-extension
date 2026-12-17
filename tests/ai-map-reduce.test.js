@@ -415,15 +415,15 @@ describe("processMapReduce", () => {
 
   describe("チャンクワーカーで一部失敗→残りで続行", () => {
     test("1つ目のチャンクだけ失敗、2つ目が成功 → 残りでマージへ進む", async () => {
-      let callCount = 0;
-      api.callChatAPINonStream.mockImplementation(async function () {
-        callCount++;
-        if (callCount === 1) {
-          // 1回目は失敗
+      api.callChatAPINonStream.mockImplementation(async function (messages) {
+        const userMessage = messages.find(function (m) {
+          return m.role === "user";
+        });
+        if (userMessage && userMessage.content.includes("チャンク 1/2")) {
+          // リトライも含めて常に失敗
           throw new Error("chunk 1 failed");
         }
-        // 2回目は成功
-        return "chunk " + callCount;
+        return "chunk 2 result";
       });
       const result = await processMapReduce(
         ["a", "b"],
@@ -435,6 +435,10 @@ describe("processMapReduce", () => {
       // マージは進む（chunk 2 が成功しているので）
       expect(typeof result).toBe("string");
       expect(result).toBe("merged result");
+      // 欠落チャンクがあることをユーザーに明示する
+      expect(mockAdapter.showError).toHaveBeenCalledWith(
+        expect.stringContaining("一部のチャンクを要約できませんでした")
+      );
     });
   });
 });

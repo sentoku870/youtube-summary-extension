@@ -144,7 +144,7 @@ describe("model-context", () => {
       apiUrl: "https://api.deepseek.com/v1/chat/completions",
       apiModel: "deepseek-chat"
     });
-    expect(result).toBe(1000000);
+    expect(result).toBe(65536);
     expect(global.fetch).not.toHaveBeenCalled();
   });
 });

@@ -69,15 +69,37 @@ describe("ai-chunk / processSingleChunk", () => {
     expect(callChatAPINonStream).toHaveBeenCalledTimes(1);
   });
 
-  // ★ A4: YsTimeoutError もリトライせず throw（旧実装ではリトライされていた）
-  test("YsTimeoutError はリトライせず即座に上位に throw", async () => {
+  test("signal 未 abort の YsTimeoutError（1リクエストのタイムアウト）はリトライされる", async () => {
     const { YsTimeoutError } = require("../src/infrastructure/errors");
     const timeoutErr = new YsTimeoutError("APIタイムアウト");
-    callChatAPINonStream.mockRejectedValue(timeoutErr);
-    await expect(processSingleChunk(chunkMessages, config, undefined, 0, 3, 3)).rejects.toBe(
-      timeoutErr
-    );
+    callChatAPINonStream.mockRejectedValueOnce(timeoutErr).mockResolvedValueOnce("ok");
+    const r = await processNonStreamWithFakeTimers();
+    expect(r).toEqual({ success: true, result: "ok" });
+    expect(callChatAPINonStream).toHaveBeenCalledTimes(2);
+  });
+
+  test("signal が abort 済みの YsTimeoutError はリトライせず即座に上位へ throw", async () => {
+    const { YsTimeoutError } = require("../src/infrastructure/errors");
+    const controller = new AbortController();
+    const timeoutErr = new YsTimeoutError("全体タイムアウト");
+    callChatAPINonStream.mockImplementation(async function () {
+      controller.abort();
+      throw timeoutErr;
+    });
+    await expect(
+      processSingleChunk(chunkMessages, config, controller.signal, 0, 3, 3)
+    ).rejects.toBe(timeoutErr);
     expect(callChatAPINonStream).toHaveBeenCalledTimes(1);
+  });
+
+  test("signal が開始時点で abort 済みなら API を呼ばず YsAbortError", async () => {
+    const { YsAbortError } = require("../src/infrastructure/errors");
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      processSingleChunk(chunkMessages, config, controller.signal, 0, 3, 3)
+    ).rejects.toBeInstanceOf(YsAbortError);
+    expect(callChatAPINonStream).not.toHaveBeenCalled();
   });
 
   test("showProgress がチャンク idx/total 表示で呼ばれる", async () => {

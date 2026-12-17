@@ -131,6 +131,25 @@ describe("validateFormValues", () => {
     });
   });
 
+  test("maxTokensがcontextWindowの80%以上ならerrorKey=MAX_TOKENS", () => {
+    const result = validateFormValues({
+      ...validConfig,
+      contextWindow: "4096",
+      maxTokens: "4096"
+    });
+    expect(result.valid).toBe(false);
+    expect(result.errorKey).toBe(VALIDATION_ERRORS.MAX_TOKENS);
+  });
+
+  test("maxTokensがcontextWindowの80%未満ならvalid", () => {
+    const result = validateFormValues({
+      ...validConfig,
+      contextWindow: "128000",
+      maxTokens: "8192"
+    });
+    expect(result.valid).toBe(true);
+  });
+
   test("extraParamsが正常なJSONの場合はvalid", () => {
     const result = validateFormValues({ ...validConfig, extraParams: '{"top_p": 0.9}' });
     expect(result.valid).toBe(true);

@@ -18,6 +18,8 @@ export const GLOBAL_TIMEOUT_MS = 180000; // 字幕取得〜要約完了の全体
 export const MAX_CONCURRENCY = 5; // チャンク並列ワーカー上限
 export const CHUNK_MAX_ATTEMPTS = 2; // チャンクごとの最大試行回数
 export const CHUNKING_ENABLED_DEFAULT = true; // 詳細設定の初期値
+export const MIN_CHUNK_TOKENS = 1000; // 分割時の1チャンクあたり最小トークン数
+export const MAX_CHUNKS = 50; // 1回の要約で許容する最大チャンク数
 
 // ===== トークン計算 =====
 export const CONTEXT_WINDOW_USABLE_RATIO = 0.8; // 入力に使えるコンテキスト比

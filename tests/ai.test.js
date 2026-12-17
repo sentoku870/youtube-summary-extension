@@ -523,6 +523,54 @@ describe("callAI", () => {
     expect(U.tabs.summary.generated).toBe(false);
   });
 
+  test("トークン予算が MIN_CHUNK_TOKENS 未満なら分割せず設定ミスとして停止する", async () => {
+    // gpt-4 (usable=6553) に maxTokens=999999 → available=1 → 分割不可
+    setupState(U, S, {
+      all: ["あ".repeat(2000)],
+      allTimestamps: []
+    });
+    setupConfigStorage(chrome, {
+      apiConfigs: [{ id: "cfg1", apiKey: "key1", apiModel: "gpt-4", maxTokens: "999999" }]
+    });
+
+    const result = await callAI("summary", false);
+
+    expect(result).toBe(false);
+    expect(callChatAPINonStream).not.toHaveBeenCalled();
+    expect(callChatAPIStream).not.toHaveBeenCalled();
+    const errorCalls = YsUI.showError.mock.calls.map(function (c) {
+      return c[0];
+    });
+    expect(
+      errorCalls.some(function (m) {
+        return typeof m === "string" && m.includes("トークン予算が不足");
+      })
+    ).toBe(true);
+  });
+
+  test("チャンク数が MAX_CHUNKS を超える場合は処理を開始せず停止する", async () => {
+    // gpt-4 (available=2457) で 65000 文字 ≒ 130000 トークン → 50 チャンク超
+    setupState(U, S, {
+      all: ["あ".repeat(65000)],
+      allTimestamps: []
+    });
+    setupConfigStorage(chrome);
+
+    const result = await callAI("summary", false);
+
+    expect(result).toBe(false);
+    expect(callChatAPINonStream).not.toHaveBeenCalled();
+    expect(callChatAPIStream).not.toHaveBeenCalled();
+    const errorCalls = YsUI.showError.mock.calls.map(function (c) {
+      return c[0];
+    });
+    expect(
+      errorCalls.some(function (m) {
+        return typeof m === "string" && m.includes("分割数が上限");
+      })
+    ).toBe(true);
+  });
+
   test("字幕が収まれば enableChunking 未設定でも単一ストリーム経路を使う", async () => {
     // 短い字幕（gpt-4 なら available=2457、十分小さい）
     setupState(U, S, {

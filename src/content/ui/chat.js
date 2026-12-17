@@ -13,10 +13,12 @@ import {
 } from "./ui-chat.js";
 import { callChatAPIStream } from "../../domain/api.js";
 import { resolveApiConfig } from "../../domain/ai/context.js";
+import { resolveModelContextWindow } from "../../domain/model-context.js";
 import { YsAbortError, YsTimeoutError } from "../../infrastructure/errors.js";
 import { createRafThrottle } from "../../shared/raf-throttle.js";
 import { linkAbortSignal } from "../../shared/abort-chain.js";
 import { CHAT_HISTORY_SEED_LENGTH } from "../../shared/constants.js";
+import { getAvailableTokens, trimChatHistory } from "../../shared/utils.js";
 
 /**
  * 進行中のチャット応答を中断する。
@@ -137,10 +139,16 @@ async function executeChatTurn(ctx) {
     return;
   }
 
+  // チャット履歴がコンテキスト上限を超えないよう、新しいメッセージを優先して
+  // 古い履歴を切り落とす（上限内なら元の配列参照のまま）。
+  const contextWindow = await resolveModelContextWindow(config);
+  const availableTokens = getAvailableTokens("", config.apiModel, config.maxTokens, contextWindow);
+  const messages = trimChatHistory(tab.chatHistory, availableTokens);
+
   let accumulated = "";
   try {
     await callChatAPIStream(
-      tab.chatHistory,
+      messages,
       config,
       function (chunk) {
         accumulated = chunk;

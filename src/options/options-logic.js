@@ -4,6 +4,7 @@
 //  DOM操作・イベント登録は options.js に残す。
 // ============================================================
 import { K } from "../infrastructure/storage-core.js";
+import { CONTEXT_WINDOW_USABLE_RATIO } from "../shared/constants.js";
 
 // ===== 一意ID生成（モジュール状態でカウンタを保持） =====
 let idCounter = 0;
@@ -39,6 +40,7 @@ export const VALIDATION_ERRORS = {
   API_URL: "apiUrl",
   API_MODEL: "apiModel",
   CONTEXT_WINDOW: "contextWindow",
+  MAX_TOKENS: "maxTokens",
   EXTRA_PARAMS_JSON: "extraParamsJson"
 };
 
@@ -59,6 +61,14 @@ export function validateFormValues(config) {
     const raw = String(config.contextWindow).trim();
     if (!/^\d+$/.test(raw) || parseInt(raw, 10) < 1) {
       return { valid: false, errorKey: VALIDATION_ERRORS.CONTEXT_WINDOW };
+    }
+    const contextWindow = parseInt(raw, 10);
+    const maxTokens = parseInt(config.maxTokens, 10);
+    if (Number.isFinite(maxTokens) && maxTokens > 0) {
+      const usable = Math.floor(contextWindow * CONTEXT_WINDOW_USABLE_RATIO);
+      if (maxTokens >= usable) {
+        return { valid: false, errorKey: VALIDATION_ERRORS.MAX_TOKENS };
+      }
     }
   }
   if (config.extraParams) {

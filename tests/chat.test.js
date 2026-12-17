@@ -173,6 +173,33 @@ describe("chat", () => {
       expect(systemMessages.length).toBe(1);
     });
 
+    test("チャット履歴がコンテキスト上限を超える場合は古い履歴を切り落として送信する", async () => {
+      uiState.tabs.summary.config = {
+        apiKey: "k",
+        apiUrl: "u",
+        apiModel: "m",
+        maxTokens: "100",
+        contextWindow: "1000"
+      };
+      uiState.tabs.summary.chatHistory = [
+        { role: "system", content: "system prompt" },
+        { role: "user", content: "Q1" },
+        { role: "assistant", content: "あ".repeat(400) }
+      ];
+      api.callChatAPIStream.mockReset();
+      api.callChatAPIStream.mockImplementation(async function (_m, _c, onChunk, onDone) {
+        if (onDone) onDone("OK");
+      });
+      await onChatSend();
+      const [sentMessages] = api.callChatAPIStream.mock.calls[0];
+      // system と最新のユーザーメッセージのみ残る
+      expect(sentMessages.length).toBe(2);
+      expect(sentMessages[0].role).toBe("system");
+      expect(sentMessages[1]).toEqual({ role: "user", content: "テスト質問" });
+      // 元の chatHistory は削られない（初期3件 + 今回の質問 + 回答 = 5件）
+      expect(uiState.tabs.summary.chatHistory.length).toBe(5);
+    });
+
     test("tab.config があり apiKey があるならそのまま使用", async () => {
       uiState.tabs.summary.config = { apiKey: "k", apiUrl: "u", apiModel: "m" };
       api.callChatAPIStream.mockResolvedValue(undefined);

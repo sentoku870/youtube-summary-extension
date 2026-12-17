@@ -11,6 +11,9 @@ import { getUiAdapter } from "./ports.js";
 import { processSingleChunk } from "./ai-chunk.js";
 import { createRafThrottle } from "../shared/raf-throttle.js";
 import { YsAbortError, YsTimeoutError } from "../infrastructure/errors.js";
+import { createLogger } from "../shared/logger.js";
+
+const log = createLogger("ai-map-reduce");
 
 // ストリーミング描画のスロットル間隔。ai.js と揃える。
 const STREAM_THROTTLE_MS = 60;
@@ -68,17 +71,30 @@ export async function processMapReduce(
         { role: "system", content: prompt + CHUNK_WORKER_PROMPT_SUFFIX },
         { role: "user", content: chunkMessage }
       ];
-      const outcome = await processSingleChunk(
-        chunkMessages,
-        config,
-        signal,
-        idx,
-        chunks.length,
-        CHUNK_MAX_ATTEMPTS
-      );
-      if (outcome.success) {
-        results[idx] = outcome.result;
-        successCount++;
+      try {
+        const outcome = await processSingleChunk(
+          chunkMessages,
+          config,
+          signal,
+          idx,
+          chunks.length,
+          CHUNK_MAX_ATTEMPTS
+        );
+        if (outcome && outcome.success) {
+          results[idx] = outcome.result;
+          successCount++;
+        }
+      } catch (e) {
+        // abort 系は上位へ伝播して全体中断。それ以外はこのチャンクを失敗として
+        // 記録し、worker を死なせず残りのチャンクを処理し続ける。
+        if (
+          signal.aborted ||
+          e instanceof YsAbortError ||
+          (e instanceof DOMException && e.name === "AbortError")
+        ) {
+          throw e;
+        }
+        log.warn("チャンク " + (idx + 1) + " で予期しないエラー:", e && e.message);
       }
     }
   }
@@ -95,18 +111,28 @@ export async function processMapReduce(
   // YsTimeoutError 判定 (A4 で追加) で worker が即時停止する。
   // ここではタイムアウト例外を呼び元 (ai.js) に確実に伝播させる役割を担う。
   const timeoutP = timeoutPromise && timeoutPromise.promise;
+  let settled;
   if (timeoutP) {
-    await Promise.race([Promise.allSettled(workers), timeoutP]).catch(function (e) {
+    settled = await Promise.race([Promise.allSettled(workers), timeoutP]).catch(function (e) {
       // signal.aborted を経由して worker 側にも中断が伝播したあとに
       // ここに来る。例外を上位に伝播させる。
       throw e;
     });
   } else {
-    await Promise.allSettled(workers);
+    settled = await Promise.allSettled(workers);
   }
 
   if (signal.aborted) {
     throw new YsAbortError("Aborted before merge");
+  }
+
+  // 予期しない worker 例外を黙って握り潰さない
+  if (Array.isArray(settled)) {
+    for (let i = 0; i < settled.length; i++) {
+      if (settled[i] && settled[i].status === "rejected") {
+        throw settled[i].reason;
+      }
+    }
   }
 
   // 成功した結果を抽出
@@ -178,6 +204,15 @@ export async function processMapReduce(
   }
   if (signal.aborted) {
     throw new YsAbortError("Aborted during merge");
+  }
+  if (chunkSummaries.length < chunks.length) {
+    ui.showError(
+      "一部のチャンクを要約できませんでした（" +
+        chunkSummaries.length +
+        "/" +
+        chunks.length +
+        "）。要約は成功したチャンクのみを統合しています。"
+    );
   }
   return accumulated;
 }

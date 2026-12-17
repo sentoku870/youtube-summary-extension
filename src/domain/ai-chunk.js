@@ -5,7 +5,7 @@
 // ============================================================
 import { callChatAPINonStream } from "./api.js";
 import { createLogger } from "../shared/logger.js";
-import { YsAbortError, YsTimeoutError } from "../infrastructure/errors.js";
+import { YsAbortError } from "../infrastructure/errors.js";
 import { getUiAdapter } from "./ports.js";
 
 const log = createLogger("ai-chunk");
@@ -23,15 +23,22 @@ const log = createLogger("ai-chunk");
 export async function processSingleChunk(chunkMessages, config, signal, idx, total, maxAttempts) {
   const ui = getUiAdapter();
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    if (signal && signal.aborted) {
+      throw new YsAbortError("チャンク処理が中断されました。");
+    }
     try {
       ui.showProgress("📄 チャンク " + (idx + 1) + "/" + total + " を要約中...");
       const r = await callChatAPINonStream(chunkMessages, config, signal);
       ui.showProgress("📄 完了");
       return { success: true, result: r };
     } catch (e) {
-      // 外部 abort / fetch タイムアウト / 全体タイムアウトはリトライせず上位に伝播
+      // 外部 abort はリトライせず上位に伝播
       if (e instanceof DOMException && e.name === "AbortError") throw e;
-      if (e instanceof YsAbortError || e instanceof YsTimeoutError) throw e;
+      if (e instanceof YsAbortError) throw e;
+      // 全体タイムアウト等で signal が abort 済みなら、リトライしても無意味なので伝播。
+      // signal が生きている YsTimeoutError は 1 リクエスト(30秒)のタイムアウトなので
+      // 一時的な失敗として他エラーと同様にリトライする。
+      if (signal && signal.aborted) throw e;
       if (attempt < maxAttempts) {
         log.warn(
           "チャンク " + (idx + 1) + " リトライ " + attempt + "/" + maxAttempts + ":",

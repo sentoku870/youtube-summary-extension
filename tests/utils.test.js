@@ -7,6 +7,8 @@ const {
   getAvailableTokens,
   splitOversizedLine,
   splitIntoChunks,
+  truncateToTokenBudget,
+  trimChatHistory,
   isYouTubeWatchPage
 } = require("../src/shared/utils");
 
@@ -49,13 +51,21 @@ describe("getModelContextWindow", () => {
     expect(getModelContextWindow("gpt-4o-mini")).toBe(128000);
   });
 
-  test("DeepSeek は 1000000", () => {
-    expect(getModelContextWindow("deepseek-chat")).toBe(1000000);
-    expect(getModelContextWindow("deepseek-reasoner")).toBe(1000000);
+  test("DeepSeek は 65536", () => {
+    expect(getModelContextWindow("deepseek-chat")).toBe(65536);
+    expect(getModelContextWindow("deepseek-reasoner")).toBe(65536);
   });
 
-  test("Claude 3.5 は 200000", () => {
+  test("Claude 3.5 / 4 系は 200000", () => {
     expect(getModelContextWindow("claude-3.5-sonnet")).toBe(200000);
+    expect(getModelContextWindow("claude-sonnet-4-20250514")).toBe(200000);
+    expect(getModelContextWindow("claude-4-opus")).toBe(200000);
+  });
+
+  test("GPT-4.1 / o 系 / GPT-5 のコンテキスト長", () => {
+    expect(getModelContextWindow("gpt-4.1")).toBe(1000000);
+    expect(getModelContextWindow("o3-mini")).toBe(200000);
+    expect(getModelContextWindow("gpt-5")).toBe(400000);
   });
 
   test("Gemini は 1000000", () => {
@@ -75,8 +85,8 @@ describe("getAvailableTokens", () => {
     expect(getAvailableTokens("dummy", "gpt-4o")).toBe(102400);
   });
 
-  test("DeepSeek の場合 800000（1000000×0.8）", () => {
-    expect(getAvailableTokens("dummy", "deepseek-chat")).toBe(800000);
+  test("DeepSeek の場合 52428（65536×0.8）", () => {
+    expect(getAvailableTokens("dummy", "deepseek-chat")).toBe(52428);
   });
 
   test("第3引数maxTokensが出力予約分として減算される", () => {
@@ -117,6 +127,84 @@ describe("getAvailableTokens", () => {
     expect(getAvailableTokens("dummy", "gpt-4o", "4096", null)).toBe(98304);
     expect(getAvailableTokens("dummy", "gpt-4o", "4096", 0)).toBe(98304);
     expect(getAvailableTokens("dummy", "gpt-4o", "4096", "abc")).toBe(98304);
+  });
+});
+
+// ===== truncateToTokenBudget =====
+describe("truncateToTokenBudget", () => {
+  test("予算内ならそのまま返す", () => {
+    expect(truncateToTokenBudget("hello", 100)).toBe("hello");
+  });
+
+  test("空文字・不正な予算は空文字", () => {
+    expect(truncateToTokenBudget("", 10)).toBe("");
+    expect(truncateToTokenBudget(null, 10)).toBe("");
+    expect(truncateToTokenBudget("abc", 0)).toBe("");
+    expect(truncateToTokenBudget("abc", -5)).toBe("");
+    expect(truncateToTokenBudget("abc", "abc")).toBe("");
+  });
+
+  test("予算超過時は収まる最長のプレフィックスを返す", () => {
+    const result = truncateToTokenBudget("あ".repeat(100), 20);
+    expect(result).toBe("あ".repeat(10));
+    expect(estimateTokens(result)).toBeLessThanOrEqual(20);
+  });
+
+  test("サロゲートペアを途中で切らない", () => {
+    const result = truncateToTokenBudget("🎉".repeat(20), 5);
+    expect(Array.from(result).every((ch) => ch === "🎉")).toBe(true);
+  });
+});
+
+// ===== trimChatHistory =====
+describe("trimChatHistory", () => {
+  const system = { role: "system", content: "system" };
+
+  test("非配列は空配列", () => {
+    expect(trimChatHistory(null, 100)).toEqual([]);
+  });
+
+  test("予算内なら元の配列参照をそのまま返す", () => {
+    const history = [system, { role: "user", content: "hi" }];
+    expect(trimChatHistory(history, 1000)).toBe(history);
+  });
+
+  test("不正な予算はそのまま返す", () => {
+    const history = [system, { role: "user", content: "hi" }];
+    expect(trimChatHistory(history, 0)).toBe(history);
+    expect(trimChatHistory(history, "abc")).toBe(history);
+  });
+
+  test("予算超過時は system を保持し新しいメッセージから残す", () => {
+    const history = [
+      system,
+      { role: "user", content: "Q1" },
+      { role: "assistant", content: "あ".repeat(400) },
+      { role: "user", content: "Q2" }
+    ];
+    const result = trimChatHistory(history, 700);
+    expect(result[0]).toBe(system);
+    expect(result[result.length - 1]).toEqual({ role: "user", content: "Q2" });
+    expect(result.length).toBe(2);
+  });
+
+  test("最新メッセージ単体が予算超過なら切り詰めて保持する", () => {
+    const history = [system, { role: "user", content: "あ".repeat(500) }];
+    const result = trimChatHistory(history, 100);
+    expect(result.length).toBe(2);
+    expect(result[1].content.length).toBeLessThan(500);
+    expect(result[1].content.length).toBeGreaterThan(0);
+  });
+
+  test("system だけで予算超過なら system も切り詰める", () => {
+    const history = [
+      { role: "system", content: "あ".repeat(500) },
+      { role: "user", content: "Q" }
+    ];
+    const result = trimChatHistory(history, 100);
+    expect(result.length).toBeGreaterThanOrEqual(1);
+    expect(result[0].role).toBe("system");
+    expect(result[0].content.length).toBeLessThan(500);
   });
 });
 

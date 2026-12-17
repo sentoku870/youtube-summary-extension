@@ -20,6 +20,8 @@ VALIDATION_MESSAGES[VALIDATION_ERRORS.EXTRA_PARAMS_JSON] =
   "追加パラメータが正しいJSON形式ではありません";
 VALIDATION_MESSAGES[VALIDATION_ERRORS.CONTEXT_WINDOW] =
   "Context Window は1以上の整数で入力してください";
+VALIDATION_MESSAGES[VALIDATION_ERRORS.MAX_TOKENS] =
+  "Max Tokens は Context Window の 80% 未満にしてください";
 
 // ===== 状態 =====
 let editingId = null; // null = 新規作成, string = 編集モード（既存 id）
