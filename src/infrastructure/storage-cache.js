@@ -3,7 +3,8 @@
 //  Phase A-2: storage.js から分割。
 //  videoId 単位のメモリキャッシュ + 7日 TTL、chrome.storage への永続化を担当。
 // ============================================================
-import { get, set, remove, K } from "./storage-core.js";
+import { get, set, remove } from "./storage-core.js";
+import { K } from "./storage-keys.js";
 
 // T2-C1: 同一 videoId のキャッシュをメモリに保持し、storage.get を 2 回目以降スキップ。
 // chrome.storage への往復は体感で数ms〜数十ms かかるため、同じ動画を
@@ -91,18 +92,6 @@ export async function loadSummaryCache(videoId, mode) {
   }
   setWithLRU(memKey, data);
   return data;
-}
-
-export async function clearSummaryCache(videoId, mode) {
-  // mode 未指定なら videoId 配下の全モードを削除
-  const modes = mode ? (Array.isArray(mode) ? mode : [mode]) : ["summary", "customA", "customB"];
-  for (const m of modes) {
-    summaryCacheMemory.delete(getMemoryKey(videoId, m));
-    await remove(getCacheStorageKey(videoId, m));
-  }
-  // 後方互換: 旧キー (mode 無し) もクリア
-  summaryCacheMemory.delete(videoId);
-  await remove(K.SUMMARY_CACHE_PREFIX + videoId);
 }
 
 // テスト用: メモリキャッシュを全クリア

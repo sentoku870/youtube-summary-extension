@@ -1,28 +1,16 @@
 // ============================================================
 //  storage-core.js — chrome.storage の汎用 I/O（ESM版）
-//  Phase A-2: storage.js から分割。汎用キーアクセスと定数定義のみ。
-//  設定値のロード（storage-config）とキャッシュ（storage-cache）は別ファイルへ。
+//  Phase A-2: storage.js から分割。汎用キーアクセスとコンテキスト検証のみ。
+//  キー定数は storage-keys.js、設定ロードは storage-config.js、
+//  キャッシュは storage-cache.js へ分離。
 // ============================================================
 import { createLogger } from "../shared/logger.js";
 
 const log = createLogger("storage-core");
 
-// ===== ストレージキー定数 =====
-export const K = {
-  API_CONFIGS: "apiConfigs",
-  PROMPT_PREFIX: "prompt_",
-  BTN_TITLE_PREFIX: "btnTitle_",
-  BTN_API_PREFIX: "btnApiConfig_",
-  SUBTITLE_LANG: "subtitleLang",
-  FONT_SIZE: "fontSize",
-  PANEL_HEIGHT: "panelHeight",
-  THEME: "theme",
-  ENABLE_CHUNKING: "enableChunking",
-  MODEL_CONTEXT_CACHE: "modelContextCache",
-  LATEST_SUMMARY: "latestSummary",
-  LATEST_CAPTIONS: "latestCaptions",
-  SUMMARY_CACHE_PREFIX: "summary_cache_"
-};
+// 後方互換: 旧 import 経路 (storage-core から K) を維持する。
+// 新規コードは storage-keys.js から直接 import すること。
+export { K } from "./storage-keys.js";
 
 // ===== コンテキスト有効性チェック =====
 export function isExtensionContextValid() {

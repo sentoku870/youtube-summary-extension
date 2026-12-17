@@ -4,7 +4,8 @@
 //  旧「すべて保存」ボタンは廃止（自動保存に移行）。
 //  B-3: options-buttons.js を廃止し button-card.js から直接 import。
 // ============================================================
-import { getAll, K } from "../infrastructure/storage-core.js";
+import { getAll } from "../infrastructure/storage-core.js";
+import { K } from "../infrastructure/storage-keys.js";
 import { initModelsTab, renderModelList } from "./options-models.js";
 import { initButtonCards, refreshButtonModelSelects, flushAllSaves } from "./button-card.js";
 import {

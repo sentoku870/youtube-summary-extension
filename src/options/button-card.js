@@ -6,7 +6,8 @@
 //  B-4: 自動保存ロジックを ui/auto-save.js の createAutoSave に委譲し、
 //       インジケータ表示とデバウンスを共通化。
 // ============================================================
-import { get, set, K } from "../infrastructure/storage-core.js";
+import { get, set } from "../infrastructure/storage-core.js";
+import { K } from "../infrastructure/storage-keys.js";
 import {
   getDefaultPrompt,
   loadButtonTitle,
@@ -33,16 +34,6 @@ const BUTTON_ICONS = {
 const buttonCardsContainer = { current: null };
 let saver = null;
 let isInitialized = false;
-let onModelSelectsChange = null;
-
-/**
- * モデル選択変更時のコールバックを登録する。
- * options-display.js のビルド済みプリセット変更などで呼ばれる。
- * @param {Function} cb
- */
-export function setOnModelSelectsChange(cb) {
-  onModelSelectsChange = typeof cb === "function" ? cb : null;
-}
 
 // ===== 1カードの DOM 構築 =====
 function buildCard(key) {
@@ -181,7 +172,6 @@ export async function refreshButtonModelSelects() {
     }
     updateWarnVisibility(key);
   });
-  if (onModelSelectsChange) onModelSelectsChange();
 }
 
 export function initButtonCards() {

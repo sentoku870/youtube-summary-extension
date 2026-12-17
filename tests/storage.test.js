@@ -641,21 +641,6 @@ describe("loadSummaryCache", () => {
     expect(chrome.storage.local.get).not.toHaveBeenCalled();
   });
 
-  test("clearSummaryCache でメモリキャッシュもクリアされる", async () => {
-    chrome.storage.local.set.mockResolvedValue(undefined);
-    chrome.storage.local.get.mockResolvedValue({});
-    chrome.storage.local.remove.mockResolvedValue(undefined);
-    await storage.saveSummaryCache("videoX", "summary", {
-      content: "x",
-      modelLabel: "m",
-      transcriptCount: 1
-    });
-    await storage.clearSummaryCache("videoX");
-    // クリア後の loadSummaryCache は storage.get を呼ぶ（メモリが空）
-    await storage.loadSummaryCache("videoX", "summary");
-    expect(chrome.storage.local.get).toHaveBeenCalled();
-  });
-
   test("videoId が空文字 / null の場合は null を返す", async () => {
     expect(await storage.loadSummaryCache("", "summary")).toBeNull();
     expect(await storage.loadSummaryCache(null, "summary")).toBeNull();
@@ -701,34 +686,6 @@ describe("summaryCacheMemory LRU 上限", () => {
     // videoA はメモリにある (get を呼ばない)
     await storage.loadSummaryCache("videoA", "summary");
     expect(chrome.storage.local.get).not.toHaveBeenCalled();
-  });
-});
-
-// ===== clearSummaryCache =====
-describe("clearSummaryCache", () => {
-  beforeEach(() => {
-    chrome.storage.local.remove.mockReset();
-  });
-
-  test("videoId + 既定3モード + 旧キーのキャッシュをすべて削除する", async () => {
-    chrome.storage.local.remove.mockResolvedValue(undefined);
-    await storage.clearSummaryCache("video123");
-    const removed = new Set(
-      chrome.storage.local.remove.mock.calls.map(function (c) {
-        return c[0];
-      })
-    );
-    // 既定3モード分 + 旧キー (後方互換) の 4 件
-    expect(removed.has("summary_cache_video123_summary")).toBe(true);
-    expect(removed.has("summary_cache_video123_customA")).toBe(true);
-    expect(removed.has("summary_cache_video123_customB")).toBe(true);
-    expect(removed.has("summary_cache_video123")).toBe(true);
-  });
-
-  test("mode を指定すると該当 mode のみ削除する", async () => {
-    chrome.storage.local.remove.mockResolvedValue(undefined);
-    await storage.clearSummaryCache("video123", "customA");
-    expect(chrome.storage.local.remove).toHaveBeenCalledWith("summary_cache_video123_customA");
   });
 });
 

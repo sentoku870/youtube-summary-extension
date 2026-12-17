@@ -11,7 +11,7 @@
 // ============================================================
 import { uiState as S, sessionState, setUiState } from "../../shared/state.js";
 import { getEl } from "./panel.js";
-import { getCurrentVideoId } from "../../shared/utils.js";
+import { getCurrentVideoId } from "../../shared/youtube-url.js";
 import { updateTabUI, updateTabActive, renderTabContent, applyButtonTitles } from "./tabs-ui.js";
 import { callAI, abortCurrentStream } from "../../domain/ai.js";
 import { loadCachedSummary, applyCachedSummary } from "./tab-cache.js";

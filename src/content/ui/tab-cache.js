@@ -5,7 +5,7 @@
 //  Phase 3-2: tabs.js を switchTab の薄層に専念させるため分離。
 // ============================================================
 import { loadSummaryCache } from "../../infrastructure/storage-cache.js";
-import { getCurrentVideoId } from "../../shared/utils.js";
+import { getCurrentVideoId } from "../../shared/youtube-url.js";
 import { createLogger } from "../../shared/logger.js";
 import { CHAT_HISTORY_SEED_LENGTH } from "../../shared/constants.js";
 

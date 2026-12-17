@@ -3,7 +3,7 @@
 //  options.js から副作用のないロジックを分離。
 //  DOM操作・イベント登録は options.js に残す。
 // ============================================================
-import { K } from "../infrastructure/storage-core.js";
+import { K } from "../infrastructure/storage-keys.js";
 import { CONTEXT_WINDOW_USABLE_RATIO } from "../shared/constants.js";
 
 // ===== 一意ID生成（モジュール状態でカウンタを保持） =====

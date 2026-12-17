@@ -3,11 +3,11 @@
 //  DOMContentLoaded を待たずとも <script type="module"> は defer 扱いのため
 //  DOM 構築後に実行される。共通のエラー表示ヘルパで重複コードを削減。
 //  Phase 4-7: chrome.tabs.sendMessage に 15 秒タイムアウトを追加。
-//  getActiveYouTubeTab を shared/utils.js の isYouTubeWatchPage に統一。
+//  getActiveYouTubeTab を shared/youtube-url.js の isYouTubeWatchPage に統一。
 // ============================================================
 import { createLogger } from "../shared/logger.js";
-import { isYouTubeWatchPage } from "../shared/utils.js";
-import { K } from "../infrastructure/storage-core.js";
+import { isYouTubeWatchPage } from "../shared/youtube-url.js";
+import { K } from "../infrastructure/storage-keys.js";
 
 const log = createLogger("popup");
 

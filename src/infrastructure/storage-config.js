@@ -3,7 +3,8 @@
 //  Phase A-2: storage.js から分割。
 //  K 定数と汎用 get() を使い、各設定値の読み出しを提供する。
 // ============================================================
-import { get, K } from "./storage-core.js";
+import { get } from "./storage-core.js";
+import { K } from "./storage-keys.js";
 import { CHUNKING_ENABLED_DEFAULT } from "../shared/constants.js";
 
 // ===== API 設定 =====

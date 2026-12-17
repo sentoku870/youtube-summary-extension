@@ -4,7 +4,8 @@
 //  編集・複製・削除ボタンのハンドラは model-form.js / model-list の
 //  残存機能（後方互換）に委譲。
 // ============================================================
-import { get, K } from "../infrastructure/storage-core.js";
+import { get } from "../infrastructure/storage-core.js";
+import { K } from "../infrastructure/storage-keys.js";
 import { cssEscape } from "./options-logic.js";
 import { filterConfigCards, extractHost } from "./model-filter.js";
 

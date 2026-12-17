@@ -255,28 +255,6 @@ describe("button-card", () => {
     });
   });
 
-  describe("setOnModelSelectsChange", () => {
-    test("refreshButtonModelSelects 後にコールバックが呼ばれる", async () => {
-      const cb = jest.fn();
-      const bc = require("../src/options/button-card.js");
-      bc.setOnModelSelectsChange(cb);
-      initButtonCards();
-      await refreshButtonModelSelects();
-      expect(cb).toHaveBeenCalled();
-    });
-
-    test("setOnModelSelectsChange: null を渡すとクリアされる", () => {
-      const bc = require("../src/options/button-card.js");
-      bc.setOnModelSelectsChange(jest.fn());
-      expect(() => bc.setOnModelSelectsChange(null)).not.toThrow();
-    });
-
-    test("setOnModelSelectsChange: 関数以外を渡すと無視される", () => {
-      const bc = require("../src/options/button-card.js");
-      expect(() => bc.setOnModelSelectsChange("not-a-function")).not.toThrow();
-    });
-  });
-
   describe("refreshButtonModelSelects エッジケース", () => {
     test("sel が存在しない場合はスキップ", async () => {
       initButtonCards();

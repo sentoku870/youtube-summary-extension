@@ -10,7 +10,7 @@ import {
   setUiState,
   setSessionState
 } from "../../shared/state.js";
-import { isYouTubeWatchPage, getCurrentVideoId } from "../../shared/utils.js";
+import { isYouTubeWatchPage, getCurrentVideoId } from "../../shared/youtube-url.js";
 import { abortCurrentStream } from "../../domain/ai/orchestrator.js";
 import { updateTabActive } from "../ui/tabs.js";
 import { clearSummaryContent } from "../ui/ui-summary.js";

@@ -30,6 +30,7 @@ export const MIN_USABLE_TOKENS = 1; // 計算結果の下限クランプ
 // ===== DOM / UI =====
 export const TIMESTAMP_DELEGATION_FLAG = "ysTimestampBound"; // linkTimestamps委譲済みフラグ
 export const TS_LINK_CLASS = "ys-timestamp-link"; // タイムスタンプリンクのクラス名
+export const STREAM_THROTTLE_MS = 60; // ストリーミング描画のスロットル間隔（要約・チャット共通）
 
 // ===== タブID =====
 export const TAB_IDS = Object.freeze(["summary", "customA", "customB"]);

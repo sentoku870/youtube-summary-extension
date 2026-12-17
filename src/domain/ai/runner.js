@@ -2,23 +2,18 @@
 //  ai/runner.js — 単一ストリーム要約（既定）+ Map-Reduce フォールバック
 //  字幕がコンテキスト上限に収まる場合は単一ストリームで要約する。
 //  上限超過時は enableChunking が有効なら自動で Map-Reduce 経路へ切り替える。
-//  Phase 2-D: STREAM_THROTTLE_MS と createRafThrottle はここに集約。
+//  ストリーミング描画の共通実行は domain/streaming.js へ委譲する。
 // ============================================================
-import { callChatAPIStream } from "../api.js";
-import { getAvailableTokens, estimateTokens, splitIntoChunks } from "../../shared/utils.js";
-import { MIN_CHUNK_TOKENS, MAX_CHUNKS } from "../../shared/constants.js";
-import { createRafThrottle } from "../../shared/raf-throttle.js";
+import { getAvailableTokens, estimateTokens, splitIntoChunks } from "../../shared/token-budget.js";
+import { MIN_CHUNK_TOKENS, MAX_CHUNKS, STREAM_THROTTLE_MS } from "../../shared/constants.js";
 import { getUiAdapter } from "../ports.js";
 import { createTimeoutPromise } from "../ai-utils.js";
 import { processMapReduce } from "../ai-map-reduce.js";
 import { resolveModelContextWindow } from "../model-context.js";
+import { runThrottledStream } from "../streaming.js";
 import { loadEnableChunking } from "../../infrastructure/storage-config.js";
 
-// ストリーミング描画のスロットル間隔。
-// チャット (chat.js) と同じ 60ms。連続チャンクを 1 フレームにまとめ、
-// marked + DOMPurify + linkTimestamps の O(n²) 再描画による
-// 残像/ちらつきを抑える。
-export const STREAM_THROTTLE_MS = 60;
+export { STREAM_THROTTLE_MS };
 
 function UI() {
   return getUiAdapter();
@@ -31,37 +26,27 @@ function UI() {
  * 完了時 flush() を呼んで保留中の最終描画を必ず反映する。
  */
 export async function processSingleStream(messages, config, signal, summaryTextEl, timeoutPromise) {
-  let accumulated = "";
   const ui = UI();
-  const renderThrottled = createRafThrottle(function (text) {
-    if (summaryTextEl) ui.renderSummaryChunk(text || "");
-  }, STREAM_THROTTLE_MS);
-  // N-2: abort 時も DOM を空フラッシュしない（旧実装では catch 内で
-  // renderThrottled.flush("") を呼んでいた）。新 stream の初チャンクで
-  // 上書きされるまで旧内容を保持し、ユーザーの「回答が消えた」感覚を解消。
-  // API エラー時のクリアは handleAiErrors() 側の責務。
-  await Promise.race([
-    callChatAPIStream(
-      messages,
-      config,
-      function (chunk) {
-        accumulated = chunk;
-        renderThrottled(accumulated);
-      },
-      function (fullText) {
-        accumulated = fullText || accumulated;
-        // 完了時はスロットルを待たず即時1回確定描画する
-        renderThrottled.flush(accumulated);
-        // T3-S1: タイムスタンプリンクは最終確定時にだけ走らせる。
-        // ストリーミング中は raw [MM:SS] のまま表示し、完了時に
-        // アンカーへ置換する。
-        if (summaryTextEl) ui.linkTimestampsIn();
-      },
-      signal
-    ),
-    timeoutPromise.promise
-  ]);
-  return accumulated;
+  // N-2: abort 時は DOM を空にフラッシュしない（旧実装では catch 時に
+  // renderThrottled.flush("") を呼んでいた）。直前に stream の途中チャンクで
+  // 上書きした表示内容を保持し、ユーザーの「回答が消える」を防ぐ。
+  // API エラー時のクリアは handleAiErrors() の責務。
+  return runThrottledStream({
+    messages: messages,
+    config: config,
+    signal: signal,
+    throttleMs: STREAM_THROTTLE_MS,
+    timeoutPromise: timeoutPromise ? timeoutPromise.promise : null,
+    onRender: function (text) {
+      if (summaryTextEl) ui.renderSummaryChunk(text || "");
+    },
+    onComplete: function () {
+      // T3-S1: タイムスタンプのリンク化は最終確定時にのみ行う。
+      // ストリーミング中は raw [MM:SS] のまま表示し、確定後に
+      // アンカーへ置換する。
+      if (summaryTextEl) ui.linkTimestampsIn();
+    }
+  });
 }
 
 /**

@@ -1,5 +1,6 @@
-import { get, set, K } from "../infrastructure/storage-core.js";
-import { getModelContextWindow } from "../shared/utils.js";
+import { get, set } from "../infrastructure/storage-core.js";
+import { K } from "../infrastructure/storage-keys.js";
+import { getModelContextWindow } from "../shared/model-windows.js";
 import { isOpenRouterUrl } from "./api-auth.js";
 
 export const OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models";

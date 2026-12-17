@@ -11,14 +11,9 @@ import {
   updateChatMessageBody,
   scrollContentToElement
 } from "./ui-chat.js";
-import { callChatAPIStream } from "../../domain/api.js";
-import { resolveApiConfig } from "../../domain/ai/context.js";
-import { resolveModelContextWindow } from "../../domain/model-context.js";
-import { YsAbortError, YsTimeoutError } from "../../infrastructure/errors.js";
-import { createRafThrottle } from "../../shared/raf-throttle.js";
+import { runChatCompletion, isSilentChatError } from "../../domain/chat.js";
 import { linkAbortSignal } from "../../shared/abort-chain.js";
 import { CHAT_HISTORY_SEED_LENGTH } from "../../shared/constants.js";
-import { getAvailableTokens, trimChatHistory } from "../../shared/utils.js";
 
 /**
  * 進行中のチャット応答を中断する。
@@ -75,7 +70,8 @@ function prepareChatTurn() {
     resetChatInputHeight(input);
   }
 
-  const tab = S.tabs[S.activeTab];
+  const mode = S.activeTab;
+  const tab = S.tabs[mode];
   if (!tab || !tab.generated) {
     appendChatMessage("assistant", "[エラー] 先に要約・分析を生成してください。");
     return null;
@@ -115,56 +111,36 @@ function prepareChatTurn() {
   const placeholder = appendAssistantPlaceholder();
   if (userMsg && userMsg.div) scrollContentToElement(userMsg.div);
 
-  return { tab: tab, input: input, controller: controller, placeholder: placeholder };
+  return { mode: mode, tab: tab, input: input, controller: controller, placeholder: placeholder };
 }
 
 /**
  * 1 ターン分のチャット API 実行（abort 制御込み）。
- * @param {object} ctx - { tab, input, controller, placeholder }
+ * 設定解決・トークン予算・ストリーミングは domain/chat.js に委譲する。
+ * @param {object} ctx - { mode, tab, input, controller, placeholder }
  */
 async function executeChatTurn(ctx) {
-  const { tab, controller, placeholder } = ctx;
-  // ストリーミング描画のスロットル（頻繁な marked+DOMPurify による卡回避）
-  // RAF + 60ms 間隔で 1フレーム内の連続チャンクをまとめて1回だけ描画
-  const renderThrottled = createRafThrottle(function (arg) {
-    if (placeholder) updateChatMessageBody(placeholder.body, arg || "");
-  }, 60);
+  const { mode, tab, controller, placeholder } = ctx;
+  const render = function (text) {
+    if (placeholder) updateChatMessageBody(placeholder.body, text || "");
+  };
 
-  let config = tab.config;
-  if (!config || !config.apiKey) {
-    config = await resolveApiConfig(S.activeTab);
-  }
-  if (!config || !config.apiKey) {
-    if (placeholder) updateChatMessageBody(placeholder.body, "[エラー] API設定がされていません。");
-    return;
-  }
-
-  // チャット履歴がコンテキスト上限を超えないよう、新しいメッセージを優先して
-  // 古い履歴を切り落とす（上限内なら元の配列参照のまま）。
-  const contextWindow = await resolveModelContextWindow(config);
-  const availableTokens = getAvailableTokens("", config.apiModel, config.maxTokens, contextWindow);
-  const messages = trimChatHistory(tab.chatHistory, availableTokens);
-
-  let accumulated = "";
   try {
-    await callChatAPIStream(
-      messages,
-      config,
-      function (chunk) {
-        accumulated = chunk;
-        renderThrottled(accumulated);
-      },
-      function (fullText) {
-        accumulated = fullText || accumulated;
-        // 最終確定描画（スロットルを待たず即時反映）
-        renderThrottled.flush(accumulated);
-        tab.chatHistory.push({ role: "assistant", content: accumulated });
-      },
-      controller.signal
-    );
+    const result = await runChatCompletion({
+      history: tab.chatHistory,
+      config: tab.config,
+      mode: mode,
+      signal: controller.signal,
+      onRender: render,
+      onComplete: function (content) {
+        tab.chatHistory.push({ role: "assistant", content: content });
+      }
+    });
+    if (!result.ok && result.reason === "no-config") {
+      render("[エラー] API設定がされていません。");
+    }
   } catch (e) {
-    if (e instanceof DOMException && e.name === "AbortError") return;
-    if (e instanceof YsAbortError || e instanceof YsTimeoutError) return;
+    if (isSilentChatError(e)) return;
     if (placeholder) updateChatMessageBody(placeholder.body, "[エラー] " + e.message);
   }
 }

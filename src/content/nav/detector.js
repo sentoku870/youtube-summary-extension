@@ -8,7 +8,7 @@
 //  startNavigationDetection() をモックなしで呼び出せる。
 // ============================================================
 import { DOM_EVENTS, INTERNAL_EVENTS, emit, on } from "../../shared/event-bus.js";
-import { isYouTubeWatchPage } from "../../shared/utils.js";
+import { isYouTubeWatchPage } from "../../shared/youtube-url.js";
 import { createLogger } from "../../shared/logger.js";
 import { setUiState } from "../../shared/state.js";
 import { applyButtonTitles } from "../ui/tabs-ui.js";

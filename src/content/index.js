@@ -11,7 +11,7 @@
 import { setUiAdapter } from "../domain/ports.js";
 import { createLogger } from "../shared/logger.js";
 import { uiState, sessionState, setUiState } from "../shared/state.js";
-import { isYouTubeWatchPage } from "../shared/utils.js";
+import { isYouTubeWatchPage } from "../shared/youtube-url.js";
 import { getEl, createPanel } from "./ui/panel.js";
 import { bindEvents } from "./ui/tabs-events.js";
 import { showError, hideProgress, showProgress, hideError } from "./ui/ui-progress.js";

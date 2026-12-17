@@ -5,14 +5,14 @@
 //
 //  依存:
 //    - shared/state.js: uiState / sessionState
-//    - shared/utils.js: getCurrentVideoId
+//    - shared/youtube-url.js: getCurrentVideoId
 //    - shared/constants.js: CHAT_HISTORY_SEED_LENGTH
 //    - infrastructure/storage-cache.js: saveToStorage / saveSummaryCache
 //    - domain/ports.js: UI adapter
 // ============================================================
 import { uiState, setSessionState } from "../shared/state.js";
 import { saveToStorage, saveSummaryCache } from "../infrastructure/storage-cache.js";
-import { getCurrentVideoId } from "../shared/utils.js";
+import { getCurrentVideoId } from "../shared/youtube-url.js";
 import { CHAT_HISTORY_SEED_LENGTH } from "../shared/constants.js";
 import { getUiAdapter } from "./ports.js";
 import { createLogger } from "../shared/logger.js";
