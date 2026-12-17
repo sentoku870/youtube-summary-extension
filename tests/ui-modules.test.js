@@ -369,6 +369,21 @@ describe("ui-chat", () => {
       expect(result.div.querySelector(".ys-chat-edit-btn")).toBeNull();
     });
 
+    test("メッセージ追加時に #ys-content-area を末尾へスクロールする", () => {
+      const history = document.createElement("div");
+      history.id = "ys-chatHistory";
+      document.body.appendChild(history);
+      const area = document.createElement("div");
+      area.id = "ys-content-area";
+      Object.defineProperty(area, "scrollHeight", { value: 500, configurable: true });
+      area.scrollTop = 0;
+      document.body.appendChild(area);
+
+      appendChatMessage("user", "質問");
+
+      expect(area.scrollTop).toBe(500);
+    });
+
     test("user ロールで editIndex が number でない場合は編集ボタンなし", () => {
       const history = document.createElement("div");
       history.id = "ys-chatHistory";
@@ -450,6 +465,42 @@ describe("ui-chat", () => {
       getEl.mockReturnValue(null);
       const el = document.createElement("div");
       expect(() => scrollContentToElement(el)).not.toThrow();
+    });
+
+    test("指定要素が見えるよう #ys-content-area の scrollTop を更新する", () => {
+      const area = document.createElement("div");
+      area.id = "ys-content-area";
+      area.scrollTop = 30;
+      area.getBoundingClientRect = function () {
+        return { top: 100 };
+      };
+      document.body.appendChild(area);
+      const el = document.createElement("div");
+      el.getBoundingClientRect = function () {
+        return { top: 260 };
+      };
+
+      scrollContentToElement(el);
+
+      expect(area.scrollTop).toBe(186);
+    });
+
+    test("スクロール量が負になる場合は 0 にクランプする", () => {
+      const area = document.createElement("div");
+      area.id = "ys-content-area";
+      area.scrollTop = 0;
+      area.getBoundingClientRect = function () {
+        return { top: 100 };
+      };
+      document.body.appendChild(area);
+      const el = document.createElement("div");
+      el.getBoundingClientRect = function () {
+        return { top: 50 };
+      };
+
+      scrollContentToElement(el);
+
+      expect(area.scrollTop).toBe(0);
     });
   });
 

@@ -111,6 +111,37 @@ describe("buildRequestConfig", () => {
     const streamFalse = buildRequestConfig(config, [], false);
     expect(JSON.parse(streamFalse.body).stream).toBe(false);
   });
+
+  test("extraParams が不正な JSON でも例外にならず既定 body を返す", () => {
+    const errSpy = jest.spyOn(console, "error").mockImplementation(function () {});
+    const config = {
+      apiKey: "key",
+      apiUrl: "https://api.test.com",
+      apiModel: "gpt-4o",
+      extraParams: "{invalid json"
+    };
+    const result = buildRequestConfig(config, [{ role: "user", content: "hi" }], false);
+    const body = JSON.parse(result.body);
+    expect(body.model).toBe("gpt-4o");
+    expect(body.messages).toEqual([{ role: "user", content: "hi" }]);
+    expect(body.max_tokens).toBe(4096);
+    expect(errSpy).toHaveBeenCalled();
+    errSpy.mockRestore();
+  });
+
+  test("extraParams が配列など非オブジェクトでも body を壊さない", () => {
+    const config = {
+      apiKey: "key",
+      apiUrl: "https://api.test.com",
+      apiModel: "gpt-4o",
+      extraParams: "[1, 2, 3]"
+    };
+    const result = buildRequestConfig(config, [], true);
+    const body = JSON.parse(result.body);
+    expect(body.model).toBe("gpt-4o");
+    expect(body.stream).toBe(true);
+    expect(body).not.toHaveProperty("0");
+  });
 });
 
 // ===== readStream のテスト =====

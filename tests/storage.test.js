@@ -618,6 +618,30 @@ describe("loadSummaryCache", () => {
     expect(chrome.storage.local.get).not.toHaveBeenCalled();
   });
 
+  test("メモリキャッシュが7日経過したら削除して null を返す", async () => {
+    chrome.storage.local.set.mockResolvedValue(undefined);
+    const base = 1700000000000;
+    const nowSpy = jest.spyOn(Date, "now").mockReturnValue(base);
+    try {
+      await storage.saveSummaryCache("videoTtl", "summary", {
+        content: "old",
+        modelLabel: "m",
+        transcriptCount: 1
+      });
+      chrome.storage.local.get.mockClear();
+      chrome.storage.local.remove.mockClear();
+
+      nowSpy.mockReturnValue(base + 8 * 24 * 60 * 60 * 1000);
+      const result = await storage.loadSummaryCache("videoTtl", "summary");
+
+      expect(result).toBeNull();
+      expect(chrome.storage.local.get).not.toHaveBeenCalled();
+      expect(chrome.storage.local.remove).toHaveBeenCalledWith("summary_cache_videoTtl_summary");
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
   // ★ T3-C1 回帰防止: 異なる mode は独立したメモリキャッシュを持つ
   test("同じ videoId でも mode が異なれば独立してキャッシュされる", async () => {
     chrome.storage.local.set.mockResolvedValue(undefined);

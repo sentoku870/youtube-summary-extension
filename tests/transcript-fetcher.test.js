@@ -4,7 +4,10 @@ const {
   extractVideoMeta,
   parseTranscriptXml,
   pickBestTrack,
-  fetchYtTranscript
+  fetchYtTranscript,
+  extractInitialPlayerResponse,
+  fetchWatchPageHtml,
+  fetchFromInnerTube
 } = require("../src/domain/transcript-fetcher");
 
 // TextDecoder のポリフィル
@@ -476,5 +479,54 @@ describe("fetchYtTranscript", () => {
     expect(result.all).toEqual(["こんにちは"]);
     // jaUrl の fetch が呼ばれたことを検証
     expect(global.fetch).toHaveBeenCalledWith(jaUrl, expect.anything());
+  });
+});
+
+// ===== extractInitialPlayerResponse =====
+describe("extractInitialPlayerResponse", () => {
+  test("空入力・トークン無しは null を返す", () => {
+    expect(extractInitialPlayerResponse("")).toBeNull();
+    expect(extractInitialPlayerResponse(null)).toBeNull();
+    expect(extractInitialPlayerResponse("<html></html>")).toBeNull();
+  });
+
+  test("文字列内のエスケープされた引用符・波括弧を正しく扱う", () => {
+    const payload = {
+      videoDetails: { title: 'A "quoted" } title' }
+    };
+    const html = "var ytInitialPlayerResponse = " + JSON.stringify(payload) + ";var after = 1;";
+    expect(extractInitialPlayerResponse(html)).toEqual(payload);
+  });
+
+  test("JSON として不正な候補は null を返す", () => {
+    const html = 'var ytInitialPlayerResponse = {"bad": };';
+    expect(extractInitialPlayerResponse(html)).toBeNull();
+  });
+
+  test("オブジェクトが閉じられていない場合は null を返す", () => {
+    const html = 'var ytInitialPlayerResponse = {"a": 1';
+    expect(extractInitialPlayerResponse(html)).toBeNull();
+  });
+});
+
+// ===== fetchFallback helpers =====
+describe("fetchWatchPageHtml / fetchFromInnerTube", () => {
+  test("fetchWatchPageHtml は非 OK レスポンスで null を返す", async () => {
+    global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 403 });
+    expect(await fetchWatchPageHtml("dQw4w9WgXcQ")).toBeNull();
+    expect(global.fetch).toHaveBeenCalledWith(
+      "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      expect.any(Object)
+    );
+  });
+
+  test("fetchWatchPageHtml は成功時に HTML を返す", async () => {
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, text: async () => "<html></html>" });
+    expect(await fetchWatchPageHtml("dQw4w9WgXcQ")).toBe("<html></html>");
+  });
+
+  test("fetchFromInnerTube は非 OK レスポンスで null を返す", async () => {
+    global.fetch = jest.fn().mockResolvedValue({ ok: false });
+    expect(await fetchFromInnerTube("dQw4w9WgXcQ")).toBeNull();
   });
 });
