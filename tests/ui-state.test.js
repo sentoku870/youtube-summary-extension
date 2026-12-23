@@ -16,6 +16,8 @@ describe("uiState（UI 状態）", () => {
   test("期待される全プロパティを持つ", () => {
     expect(uiState).toEqual({
       panelEl: null,
+      // パネル配置 (placePanel) の完了フラグ。孤立判定（panel-init.js）で使用。
+      panelPlacementSettled: false,
       activeTab: null,
       eventsBound: false,
       tabs: {},

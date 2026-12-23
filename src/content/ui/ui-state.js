@@ -8,6 +8,10 @@ import { TAB_IDS } from "../../shared/constants.js";
 function createInitialUiState() {
   return {
     panelEl: null,
+    // パネルの初回配置 (placePanel) が完了したかどうか。
+    // SPA の DOM 解体でパネルが切り離された際の「孤立判定」に使う
+    // （panel-init.js）。配置完了後に isConnected === false なら再配置する。
+    panelPlacementSettled: false,
     activeTab: null,
     eventsBound: false,
     tabs: {},

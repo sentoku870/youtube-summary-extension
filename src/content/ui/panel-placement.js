@@ -12,7 +12,7 @@
 //    - placePanel(panel) -> Promise<void>
 // ============================================================
 import { createLogger } from "../../shared/logger.js";
-import { uiState } from "./ui-state.js";
+import { uiState, setUiState } from "./ui-state.js";
 
 const log = createLogger("panel-placement");
 
@@ -243,5 +243,11 @@ export function placePanel(panel, maxWaitMs) {
           /* body 不在時など */
         }
       }
+    })
+    .finally(function () {
+      // 配置試行の完了（挿入 / body フォールバック / 例外のいずれか）を記録する。
+      // panel-init.js の孤立判定は「配置完了済みかつ DOM から切断されている」
+      // 場合にのみ再配置するため、このフラグが必要。
+      setUiState({ panelPlacementSettled: true });
     });
 }

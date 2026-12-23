@@ -152,6 +152,35 @@ describe("panel.js パネル配置 (placement)", () => {
     });
   });
 
+  // ===== panelPlacementSettled フラグ（孤立判定の前提） =====
+  describe("panelPlacementSettled フラグ", () => {
+    test("配置完了（#secondary-inner 挿入）で true になる", async () => {
+      jest.useFakeTimers();
+      buildYouTubeWatchPage({ secondaryInner: true, related: true });
+
+      createPanel();
+      // 配置待ちの間は false（=初回配置が進行中）
+      expect(S.panelPlacementSettled).toBe(false);
+      await jest.runAllTimersAsync();
+      jest.useRealTimers();
+
+      expect(S.panelEl.isConnected).toBe(true);
+      expect(S.panelPlacementSettled).toBe(true);
+    });
+
+    test("body フォールバック経路でも true になる", async () => {
+      jest.useFakeTimers();
+      document.body.innerHTML = ""; // サイドバー要素なし
+
+      createPanel();
+      await jest.runAllTimersAsync();
+      jest.useRealTimers();
+
+      expect(S.panelEl.parentNode).toBe(document.body);
+      expect(S.panelPlacementSettled).toBe(true);
+    });
+  });
+
   describe("placePanel（挿入位置）", () => {
     test("secondary-inner 内の #related の手前に挿入", async () => {
       jest.useFakeTimers();

@@ -67,10 +67,14 @@ export function createPanel() {
   panelEl.innerHTML = PANEL_HTML;
 
   // panelEl 構築後に uiState へ一括反映（setUiState で 1 箇所に集約）
+  // panelPlacementSettled は placePanel (.finally) が true にするまで
+  // false（=配置待ち）。孤立判定（panel-init.js）は配置完了後にしか
+  // 発動しないため、配置中のパネルが誤って再配置されない。
   setUiState({
     tabIds: tabIds,
     tabs: tabs,
-    panelEl: panelEl
+    panelEl: panelEl,
+    panelPlacementSettled: false
   });
 
   // ★ 字幕プリロード完了を待たず、ボタンは押せる状態にする。
