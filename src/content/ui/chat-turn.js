@@ -112,6 +112,9 @@ async function executeChatTurn(ctx) {
       config: tab.config,
       mode: mode,
       signal: controller.signal,
+      // SSE 停滞時にチャット入力欄が永久ロックされるのを防ぐため、
+      // 全体タイムアウトで abort できるよう controller を渡す。
+      controller: controller,
       onRender: render,
       onComplete: function (content) {
         appendChatMessageToHistory(mode, { role: "assistant", content: content });

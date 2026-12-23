@@ -34,8 +34,11 @@ const FINAL_MERGE_INSTRUCTION =
  * @param {string} prompt
  * @param {{promise: Promise, cancel: Function}} timeoutPromise - worker 用 createTimeoutPromise() 戻り値
  * @param {Element} [summaryTextEl]
- * @param {{promise: Promise, cancel: Function}} [mergeTimeoutPromise] - merge 段階用タイムアウト
- *   未指定なら worker と同じ timeoutPromise を流用する。
+ * @param {Function} [createMergeTimeout] - merge 用タイムアウトのファクトリ。
+ *   merge 開始時に呼び出して新規に {promise, cancel} を生成する。
+ *   worker と同時作成すると worker 所要時間分 merge の予算が目減りするため
+ *   ファクトリ経由で独立した予算を与える。未指定なら worker の timeoutP に
+ *   フォールバックする（旧挙動互換）。
  * @returns {Promise<string|null>} 統合された要約 or 全チャンク失敗時 null
  */
 export async function processMapReduce(
@@ -45,7 +48,7 @@ export async function processMapReduce(
   prompt,
   timeoutPromise,
   summaryTextEl,
-  mergeTimeoutPromise
+  createMergeTimeout
 ) {
   const ui = getUiAdapter();
   const results = new Array(chunks.length).fill(null);
@@ -119,6 +122,13 @@ export async function processMapReduce(
     settled = await Promise.allSettled(workers);
   }
 
+  // worker フェーズ終了: worker 用タイムアウトを解除する。
+  // 放置すると merge 実行中に発火して merge を巻き込んで中断する
+  // （worker 所要時間 + merge 所要時間 > 180 秒で発生）。
+  if (timeoutPromise && typeof timeoutPromise.cancel === "function") {
+    timeoutPromise.cancel();
+  }
+
   if (signal.aborted) {
     throw new YsAbortError("Aborted before merge");
   }
@@ -167,6 +177,10 @@ export async function processMapReduce(
   const renderThrottled = createRafThrottle(function (text) {
     if (summaryTextEl) ui.renderSummaryChunk(text || "");
   }, STREAM_THROTTLE_MS);
+  // merge 開始時に独立したタイムアウトをファクトリから生成する。
+  // worker と同時作成だと worker 所要時間分の予算が目減りするため、
+  // ここで初めて 180 秒のタイマーを起算する。
+  const mergeTimeout = typeof createMergeTimeout === "function" ? createMergeTimeout() : null;
   try {
     const raceArgs = [
       callChatAPIStream(
@@ -185,9 +199,10 @@ export async function processMapReduce(
         signal
       )
     ];
-    // merge 段階では独立したタイムアウトを使う。worker 用 timeoutP は
-    // 既に settle 済みなので再利用するとマージ段階の制限が機能しない。
-    const mergeTimeoutP = (mergeTimeoutPromise && mergeTimeoutPromise.promise) || timeoutP;
+    // merge 段階は独立したタイムアウトで race する。
+    // ファクトリ未指定（レガシー呼び出し）の場合は worker の timeoutP に
+    // フォールバックする。
+    const mergeTimeoutP = (mergeTimeout && mergeTimeout.promise) || timeoutP;
     if (mergeTimeoutP) raceArgs.push(mergeTimeoutP);
     await Promise.race(raceArgs);
   } catch (e) {
@@ -198,6 +213,8 @@ export async function processMapReduce(
       renderThrottled.flush("");
     }
     throw e;
+  } finally {
+    if (mergeTimeout) mergeTimeout.cancel();
   }
   if (signal.aborted) {
     throw new YsAbortError("Aborted during merge");

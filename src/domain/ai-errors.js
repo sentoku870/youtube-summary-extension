@@ -36,9 +36,19 @@ export function handleAiErrors(e, controller) {
     ui.hideProgress();
     return false;
   }
-  // 内部エラー型 → 中断として扱う（ユーザーには通知しない）
-  if (e instanceof YsAbortError || e instanceof YsTimeoutError) {
+  // 手動中断（YsAbortError）→ 意図的な中断（動画切替・再生成・タブ切替）のため
+  // ユーザーには通知しない
+  if (e instanceof YsAbortError) {
     ui.hideProgress();
+    return false;
+  }
+  // タイムアウト（YsTimeoutError）→ 理由をユーザーに表示する。
+  // 旧実装ではサイレントだったが「何も起きず要約が空」の状態になり
+  // ユーザー報告時に再現困難だったため表示に変更した。
+  // 途中までの部分要約は画面に残す（clearSummaryContent しない）。
+  if (e instanceof YsTimeoutError) {
+    ui.hideProgress();
+    showError(e.message);
     return false;
   }
   // API 由来のエラー → メッセージを表示

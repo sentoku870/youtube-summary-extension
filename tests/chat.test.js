@@ -287,6 +287,58 @@ describe("chat", () => {
       );
     });
 
+    test("YsTimeoutError はサイレント対象外: タイムアウトメッセージをエラー表示", async () => {
+      uiState.tabs.summary.config = { apiKey: "k", apiUrl: "u", apiModel: "m" };
+      const { YsTimeoutError } = require("../src/infrastructure/errors");
+      api.callChatAPIStream.mockRejectedValue(
+        new YsTimeoutError("処理がタイムアウトしました（180秒）。")
+      );
+      await onChatSend();
+      // 旧実装では isSilentChatError に YsTimeoutError が含まれ握りつぶされていた
+      expect(ui.updateChatMessageBody).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.stringMatching(/\[エラー\].*タイムアウト/)
+      );
+      expect(sessionState.chatBusy).toBe(false);
+    });
+
+    test("SSE 停滞時は全体タイムアウトで復帰し入力欄のロックが解除される", async () => {
+      uiState.tabs.summary.config = { apiKey: "k", apiUrl: "u", apiModel: "m" };
+      api.callChatAPIStream.mockReset();
+      api.callChatAPIStream.mockImplementation(function () {
+        return new Promise(function () {}); // 永続 pending = SSE ボディ停滞
+      });
+
+      jest.useFakeTimers();
+      try {
+        const p = onChatSend();
+        // chatAbortController は prepareChatTurn で同期セットされるが、
+        // runChatCompletion 内のタイムアウトタイマー登録は数段階の await を
+        // 挟むため、advanceTimersByTime の前にマイクロタスクを十分回す
+        // （さもないとタイマー未登録のまま時間が進み永久に pending する）。
+        for (let i = 0; i < 100; i++) await Promise.resolve();
+
+        expect(sessionState.chatAbortController).not.toBeNull();
+        expect(sessionState.chatBusy).toBe(true);
+        expect(inputEl.readOnly).toBe(true);
+
+        // GLOBAL_TIMEOUT_MS (180秒) 経過 → 全体タイムアウト発火
+        jest.advanceTimersByTime(180000);
+        await p;
+
+        // ロックが解除され、タイムアウトがユーザーに表示される
+        expect(sessionState.chatBusy).toBe(false);
+        expect(sessionState.chatAbortController).toBe(null);
+        expect(inputEl.readOnly).toBe(false);
+        expect(ui.updateChatMessageBody).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.stringMatching(/\[エラー\].*タイムアウト/)
+        );
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     test("finally で chatBusy が false に戻る", async () => {
       uiState.tabs.summary.config = { apiKey: "k", apiUrl: "u", apiModel: "m" };
       api.callChatAPIStream.mockImplementation(async function (_m, _c, onChunk, onDone) {

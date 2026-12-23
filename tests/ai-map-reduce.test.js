@@ -441,4 +441,104 @@ describe("processMapReduce", () => {
       );
     });
   });
+
+  // ===== 3c: merge タイムアウトの独立予算化 =====
+  describe("merge タイムアウトの独立予算化", () => {
+    const { createAbortableTimeout } = require("../src/domain/ai/timeouts");
+    const { YsTimeoutError: TimeoutErr } = require("../src/infrastructure/errors");
+
+    test("worker 完了後に worker 用タイムアウトが解除され、merge 開始時にファクトリから生成される", async () => {
+      const controller = new AbortController();
+      const workerTimeout = {
+        promise: new Promise(() => {}),
+        cancel: jest.fn()
+      };
+      const mergeCancel = jest.fn();
+      const createMergeTimeout = jest.fn(() => ({
+        promise: new Promise(() => {}),
+        cancel: mergeCancel
+      }));
+
+      const result = await processMapReduce(
+        ["a", "b"],
+        config,
+        controller.signal,
+        "prompt",
+        workerTimeout,
+        null,
+        createMergeTimeout
+      );
+
+      expect(typeof result).toBe("string");
+      // worker フェーズ終了時に worker タイムアウトが解除されている
+      expect(workerTimeout.cancel).toHaveBeenCalled();
+      // merge 用タイムアウトは merge 開始時に 1 回だけ生成される
+      expect(createMergeTimeout).toHaveBeenCalledTimes(1);
+      // 順序: workerTimeout.cancel → createMergeTimeout（merge 開始）
+      expect(workerTimeout.cancel.mock.invocationCallOrder[0]).toBeLessThan(
+        createMergeTimeout.mock.invocationCallOrder[0]
+      );
+      // merge 完了後に merge タイムアウトも解除される
+      expect(mergeCancel).toHaveBeenCalled();
+    });
+
+    test("merge タイムアウトは merge 開始時から起算される（worker 所要時間の影響を受けない）", async () => {
+      const controller = new AbortController();
+      // worker に 100 秒（fake time）かかる設定
+      api.callChatAPINonStream.mockReset();
+      api.callChatAPINonStream.mockImplementation(
+        () =>
+          new Promise(function (resolve) {
+            setTimeout(function () {
+              resolve("chunk result");
+            }, 100000);
+          })
+      );
+      // merge のストリームは永続 pending（SSE 停滞を再現）
+      api.callChatAPIStream.mockReset();
+      api.callChatAPIStream.mockImplementation(function () {
+        return new Promise(function () {});
+      });
+
+      jest.useFakeTimers();
+      try {
+        const workerTimeout = createAbortableTimeout(controller, "timeout", {
+          suppressUnhandled: true
+        });
+        const createMergeTimeout = function () {
+          return createAbortableTimeout(controller, "merge-timeout", { suppressUnhandled: true });
+        };
+
+        const p = processMapReduce(
+          ["a"],
+          config,
+          controller.signal,
+          "prompt",
+          workerTimeout,
+          null,
+          createMergeTimeout
+        );
+
+        // worker 起動までマイクロタスクを回す
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+        // t=100000: worker 完了 → merge 開始（merge タイマーはここで起算）
+        jest.advanceTimersByTime(100000);
+        for (let i = 0; i < 50; i++) await Promise.resolve();
+
+        // t=185000: 旧実装（worker と同時作成）なら merge タイマーは
+        // t=180000 で発火し merge が中断されていた。新実装では merge に
+        // 独立した予算があるためまだ生きている。
+        jest.advanceTimersByTime(85000);
+        expect(controller.signal.aborted).toBe(false);
+
+        // t=281000: merge 開始 (t=100000) + 180000 + 余裕 → merge タイムアウト発火
+        jest.advanceTimersByTime(96000);
+        await expect(p).rejects.toBeInstanceOf(TimeoutErr);
+        expect(controller.signal.aborted).toBe(true);
+        expect(controller.signal.reason).toBe("merge-timeout");
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+  });
 });

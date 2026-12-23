@@ -161,11 +161,13 @@ export async function runSummary(ctx, controller, signal, summaryTextEl) {
   // worker 内の processSingleChunk → callChatAPINonStream は同じ signal を
   // 受け取っているため、abort された瞬間に次の API コールは即座に中断される。
   const workerTimeout = createAbortableTimeout(controller, "timeout", { suppressUnhandled: true });
-  // merge 段階では独立したタイムアウトを使う。workerTimeout は worker 終了時点で
-  // 既に settle 済みのため、merge に流用すると制限時間内に merge を停止できない。
-  const mergeTimeout = createAbortableTimeout(controller, "merge-timeout", {
-    suppressUnhandled: true
-  });
+  // merge 用タイムアウトは merge 開始時に processMapReduce 内でファクトリから
+  // 生成する。ここで事前作成すると 180 秒タイマーが worker 開始時点で起算され、
+  // merge に与えられる実時間は「180 秒 − worker 所要時間」に目減りする
+  // （長時間動画で全チャンク成功後に merge が数秒で中断される競合の原因）。
+  const createMergeTimeout = function () {
+    return createAbortableTimeout(controller, "merge-timeout", { suppressUnhandled: true });
+  };
   let accumulated;
   try {
     accumulated = await processMapReduce(
@@ -175,11 +177,10 @@ export async function runSummary(ctx, controller, signal, summaryTextEl) {
       prompt,
       workerTimeout,
       summaryTextEl,
-      mergeTimeout
+      createMergeTimeout
     );
   } finally {
     workerTimeout.cancel();
-    mergeTimeout.cancel();
   }
   ui.hideProgress();
   return {

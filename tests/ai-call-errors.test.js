@@ -137,6 +137,8 @@ describe("callAI: errors and timeouts", () => {
 
     expect(result).toBe(false);
     expect(YsUI.hideProgress).toHaveBeenCalled();
+    // 3a: タイムアウトは理由をユーザーに表示する（旧: サイレント）
+    expect(YsUI.showError).toHaveBeenCalledWith("タイムアウトしました");
   });
 
   test("callChatAPIStreamがYsAPIErrorでrejectされた場合はshowErrorでfalseを返す", async () => {
@@ -358,7 +360,8 @@ describe("callAI: errors and timeouts", () => {
       expect(controller.signal.aborted).toBe(true);
       expect(controller.signal.reason).toBe("timeout");
       expect(observedSignal.aborted).toBe(true);
-      expect(YsUI.showError).not.toHaveBeenCalled();
+      // 3a: タイムアウトはユーザーに理由を表示する（部分要約は保持）
+      expect(YsUI.showError).toHaveBeenCalledWith("処理がタイムアウトしました（180秒）。");
       expect(S.abortController).toBeNull();
     } finally {
       jest.useRealTimers();
@@ -391,7 +394,8 @@ describe("callAI: errors and timeouts", () => {
       expect(controller.signal.aborted).toBe(true);
       expect(controller.signal.reason).toBe("timeout");
       expect(observedSignal.aborted).toBe(true);
-      expect(YsUI.showError).not.toHaveBeenCalled();
+      // 3a: タイムアウトはユーザーに理由を表示する（部分要約は保持）
+      expect(YsUI.showError).toHaveBeenCalledWith("処理がタイムアウトしました（180秒）。");
       expect(S.abortController).toBeNull();
     } finally {
       jest.useRealTimers();
@@ -424,7 +428,8 @@ describe("callAI: errors and timeouts", () => {
 
       expect(controller.signal.aborted).toBe(true);
       expect(mergeSignal.aborted).toBe(true);
-      expect(YsUI.showError).not.toHaveBeenCalled();
+      // 3a: タイムアウトはユーザーに理由を表示する（部分要約は保持）
+      expect(YsUI.showError).toHaveBeenCalledWith("処理がタイムアウトしました（180秒）。");
       expect(S.abortController).toBeNull();
     } finally {
       jest.useRealTimers();
