@@ -12,9 +12,20 @@ import { fetchTranscript } from "../transcript.js";
 import { buildMetaContext, createTimeoutPromise } from "../ai-utils.js";
 import { fetchConfigAndPrompt, resolveTranscriptText } from "./context.js";
 import { runSummary } from "./runner.js";
+import { getCurrentVideoId } from "../../shared/youtube-url.js";
+import { YsAbortError } from "../../infrastructure/errors.js";
 
 function UI() {
   return getUiAdapter();
+}
+
+/**
+ * 動画切替ガード: 呼び出し開始時と現在の videoId を比較する。
+ * videoIdAtStart が null（非 watch ページ等）の場合は素通り（現行互換）。
+ * @returns {boolean} 同一動画のままなら true
+ */
+function isSameVideo(videoIdAtStart) {
+  return !videoIdAtStart || getCurrentVideoId() === videoIdAtStart;
 }
 
 /**
@@ -36,20 +47,32 @@ export function showError(msg) {
 
 /**
  * コンテキスト準備（字幕取得・config/prompt 解決）
+ * @param {string} mode
+ * @param {string|null} [videoIdAtStart] - callAI 開始時の videoId（動画切替ガード用）
  * @returns {Promise<{transcript, transcriptText, config, prompt, metaContext}|null>}
  */
-export async function prepareContext(mode) {
+export async function prepareContext(mode, videoIdAtStart) {
   const ui = UI();
   const timeout = createTimeoutPromise();
 
   // 字幕取得（プリロード優先、なければ取得）
   let transcript = sessionState.preloadedTranscript;
-  if (!transcript) {
-    const fetcher = fetchTranscript();
-    transcript = await Promise.race([fetcher, timeout.promise]);
+  try {
+    if (!transcript) {
+      const fetcher = fetchTranscript();
+      transcript = await Promise.race([fetcher, timeout.promise]);
+    }
+  } finally {
+    // 取得経路のタイムアウト promise は不要になったので解放。
+    // （race が fetcher 側の reject で抜けた場合もタイマーを残さない）
+    timeout.cancel();
   }
-  // 取得経路のタイムアウト promise は不要になったので解放
-  timeout.cancel();
+  // 動画切替ガード: await 中に動画が変わったら旧動画の字幕で後続処理を
+  // 続けない。セッションへの再書き込みと「字幕が見つかりません」の
+  // 誤表示（新動画上での旧リクエスト失敗表示）の両方を防止する。
+  if (!isSameVideo(videoIdAtStart)) {
+    throw new YsAbortError("Video changed during transcript fetch");
+  }
   if (!transcript || !transcript.all || transcript.all.length === 0) {
     showError("字幕が見つかりませんでした。");
     ui.hideProgress();
@@ -65,6 +88,11 @@ export async function prepareContext(mode) {
 
   // API 設定＋プロンプト解決
   const resolved = await fetchConfigAndPrompt(mode);
+  // 動画切替ガード: config 解決の await 中に動画が変わったら
+  // 旧動画の transcript でストリームを開始しない。
+  if (!isSameVideo(videoIdAtStart)) {
+    throw new YsAbortError("Video changed during config resolution");
+  }
   if (!resolved) {
     showError("API設定がされていません。オプション画面で設定してください。");
     ui.hideProgress();
@@ -107,6 +135,11 @@ export async function callAI(mode, useAbort, options) {
   if (useAbort) abortCurrentStream();
 
   const isRegenerate = !!(options && options.isRegenerate);
+  // 動画切替ガード: 呼び出し開始時の videoId を capture し、
+  // await をまたぐ各段階で同一動画かを検証する。
+  // prepareContext 完了前は AbortController が未生成のため
+  // VIDEO_CHANGED 購読者による abort が効かない期間をここで補う。
+  const videoIdAtStart = getCurrentVideoId();
 
   ui.hideError();
   if (!isRegenerate) {
@@ -120,7 +153,7 @@ export async function callAI(mode, useAbort, options) {
   let controller = null;
   try {
     // 1. コンテキスト準備（字幕取得・config/prompt 解決）
-    const ctx = await prepareContext(mode);
+    const ctx = await prepareContext(mode, videoIdAtStart);
     if (!ctx) return false; // 準備段階でユーザー向けエラー表示済み
 
     // 2. AbortController 設定
@@ -132,6 +165,12 @@ export async function callAI(mode, useAbort, options) {
     const { accumulated, userMessage } = await runSummary(ctx, controller, signal, summaryTextEl);
     if (accumulated === null) return false; // Map-Reduce 全チャンク失敗
 
+    // 動画切替ガード: ストリーム完了後に動画が変わっていたら
+    // 旧要約の確定（UI 反映・キャッシュ保存）を行わない。
+    if (!isSameVideo(videoIdAtStart)) {
+      throw new YsAbortError("Video changed during summary");
+    }
+
     // 4. 結果確定
     await finalizeResult(
       mode,
@@ -140,7 +179,8 @@ export async function callAI(mode, useAbort, options) {
       ctx.config,
       ctx.prompt,
       userMessage,
-      ctx.transcript
+      ctx.transcript,
+      videoIdAtStart
     );
     return true;
   } catch (e) {

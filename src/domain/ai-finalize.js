@@ -4,7 +4,6 @@
 //  Phase 3-1b: UI 状態の内部形には依存せず、summary target の
 //  isActive / applyResult を通じて結果を反映する。
 // ============================================================
-import { setSessionState } from "../shared/state.js";
 import { saveToStorage, saveSummaryCache } from "../infrastructure/storage-cache.js";
 import { getCurrentVideoId } from "../shared/youtube-url.js";
 import { CHAT_HISTORY_SEED_LENGTH } from "../shared/constants.js";
@@ -27,6 +26,7 @@ function UI() {
  * @param {string} prompt - システムプロンプト
  * @param {string} userMessage - 最初のユーザーメッセージ
  * @param {object} transcript - transcript.all / transcript.meta を含む字幕データ
+ * @param {string|null} [expectedVideoId] - callAI 開始時の videoId（動画切替ガード用）
  */
 export async function finalizeResult(
   mode,
@@ -35,8 +35,17 @@ export async function finalizeResult(
   config,
   prompt,
   userMessage,
-  transcript
+  transcript,
+  expectedVideoId
 ) {
+  // 動画切替ガード（最終防壁）: 確定処理に入る時点で動画が変わっていたら
+  // 旧動画の要約を新動画のタブ状態・キャッシュ（TTL 7日）に書き込まない。
+  // abortController のクリアは callAI の finally（identity ガード付き）が
+  // 担当するため、ここでは何もせず返す。
+  if (expectedVideoId && getCurrentVideoId() !== expectedVideoId) {
+    log.log("finalizeResult skipped: video changed during generation");
+    return;
+  }
   const ui = UI();
   const chatHistory = [
     { role: "system", content: prompt },
@@ -82,7 +91,11 @@ export async function finalizeResult(
   ui.showCopyButton();
   ui.showRegenButton();
   ui.updateTabUI();
-  setSessionState({ abortController: null });
+  // ★ abortController のクリアは行わない。かつて無条件に
+  // setSessionState({ abortController: null }) していたが、並行して開始された
+  // 新しい callAI の controller 参照を消してしまい、以後の abort が効かなく
+  // なる競合があった。callAI の finally が identity ガード付きで同じクリアを
+  // 行うため、ここでのクリアは不要。
 
   // storage 永続化は try/catch で完全に囲み、UI クリアに波及させない。
   // 旧実装では saveToStorage が try の外で fire-and-forget だったため、
