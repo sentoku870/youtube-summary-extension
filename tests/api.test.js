@@ -141,6 +141,63 @@ describe("buildRequestConfig", () => {
     expect(body.stream).toBe(true);
     expect(body).not.toHaveProperty("0");
   });
+
+  // ===== プロトタイプ汚染対策: 危険キーのマージ拒否 =====
+  test("extraParams の __proto__ でプロトタイプ汚染が起こらない", () => {
+    const warnSpy = jest.spyOn(console, "warn").mockImplementation(function () {});
+    const config = {
+      apiKey: "key",
+      apiUrl: "https://api.test.com",
+      apiModel: "gpt-4o",
+      // JSON.parse は __proto__ を own property として生成するため
+      // hasOwnProperty チェックは素通りする（旧実装の脆弱性）
+      extraParams: '{"__proto__": {"polluted": "yes"}, "top_p": 0.9}'
+    };
+    const result = buildRequestConfig(config, [], true);
+    const body = JSON.parse(result.body);
+
+    // 通常キーは従来どおりマージされる
+    expect(body.top_p).toBe(0.9);
+    // Object.prototype は無傷（汚染されていれば {}.polluted が "yes" になる）
+    expect({}.polluted).toBeUndefined();
+    expect(Object.prototype.hasOwnProperty.call(body, "__proto__")).toBe(false);
+    warnSpy.mockRestore();
+  });
+
+  test("extraParams のネストした __proto__ も無視される", () => {
+    const warnSpy = jest.spyOn(console, "warn").mockImplementation(function () {});
+    const config = {
+      apiKey: "key",
+      apiUrl: "https://api.test.com",
+      apiModel: "gpt-4o",
+      extraParams: '{"nested": {"__proto__": {"deep": "x"}}, "other": {"ok": 1}}'
+    };
+    const result = buildRequestConfig(config, [], true);
+    const body = JSON.parse(result.body);
+
+    expect({}.deep).toBeUndefined(); // 再帰レベルでも Object.prototype は無傷
+    expect(body.other.ok).toBe(1); // ネストした通常オブジェクトはマージされる
+    warnSpy.mockRestore();
+  });
+
+  test("extraParams の constructor / prototype キーは無視される", () => {
+    const warnSpy = jest.spyOn(console, "warn").mockImplementation(function () {});
+    const config = {
+      apiKey: "key",
+      apiUrl: "https://api.test.com",
+      apiModel: "gpt-4o",
+      extraParams: '{"constructor": {"x": 1}, "prototype": {"y": 2}, "top_k": 3}'
+    };
+    const result = buildRequestConfig(config, [], true);
+    const body = JSON.parse(result.body);
+
+    expect(body.top_k).toBe(3); // 通常キーのみマージ
+    // own property として混入していない（constructor は継承で常にあるため
+    // hasOwnProperty で判定する）
+    expect(Object.prototype.hasOwnProperty.call(body, "constructor")).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(body, "prototype")).toBe(false);
+    warnSpy.mockRestore();
+  });
 });
 
 describe("callChatAPIStream", () => {

@@ -166,6 +166,48 @@ describe("validateFormValues", () => {
     expect(result.valid).toBe(true);
   });
 
+  // ===== プロトタイプ汚染対策: 危険キーの保存時拒否 =====
+  test("extraParamsに __proto__ が含まれる場合はerrorKey=EXTRA_PARAMS_UNSAFE_KEY", () => {
+    const result = validateFormValues({
+      ...validConfig,
+      extraParams: '{"__proto__": {"polluted": "yes"}}'
+    });
+    expect(result.valid).toBe(false);
+    expect(result.errorKey).toBe(VALIDATION_ERRORS.EXTRA_PARAMS_UNSAFE_KEY);
+  });
+
+  test("extraParamsのネストした __proto__ も検出される", () => {
+    const result = validateFormValues({
+      ...validConfig,
+      extraParams: '{"nested": {"deep": {"__proto__": {"x": 1}}}}'
+    });
+    expect(result.valid).toBe(false);
+    expect(result.errorKey).toBe(VALIDATION_ERRORS.EXTRA_PARAMS_UNSAFE_KEY);
+  });
+
+  test("extraParamsの constructor / prototype も検出される", () => {
+    expect(
+      validateFormValues({
+        ...validConfig,
+        extraParams: '{"constructor": {"x": 1}}'
+      }).errorKey
+    ).toBe(VALIDATION_ERRORS.EXTRA_PARAMS_UNSAFE_KEY);
+    expect(
+      validateFormValues({
+        ...validConfig,
+        extraParams: '{"prototype": {"y": 2}}'
+      }).errorKey
+    ).toBe(VALIDATION_ERRORS.EXTRA_PARAMS_UNSAFE_KEY);
+  });
+
+  test("危険キーを含まない通常のネストしたextraParamsはvalid", () => {
+    const result = validateFormValues({
+      ...validConfig,
+      extraParams: '{"top_p": 0.9, "nested": {"ok": true}}'
+    });
+    expect(result.valid).toBe(true);
+  });
+
   test("最初のエラーで短絡評価（label優先）", () => {
     const result = validateFormValues({ label: "", apiKey: "", apiUrl: "" });
     expect(result.errorKey).toBe(VALIDATION_ERRORS.LABEL);

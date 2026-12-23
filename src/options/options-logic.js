@@ -41,8 +41,28 @@ export const VALIDATION_ERRORS = {
   API_MODEL: "apiModel",
   CONTEXT_WINDOW: "contextWindow",
   MAX_TOKENS: "maxTokens",
-  EXTRA_PARAMS_JSON: "extraParamsJson"
+  EXTRA_PARAMS_JSON: "extraParamsJson",
+  EXTRA_PARAMS_UNSAFE_KEY: "extraParamsUnsafeKey"
 };
+
+// ===== extraParams の危険キー検出（プロトタイプ汚染対策） =====
+// JSON.parse は "__proto__" を own property として生成するため、実行時の
+// マージ (api-internals.js の deepMergeBody) と同じキー群を保存時にも拒否し
+// 二重防御とする。危険キーを含む extraParams のコピペを早期に発見できる。
+function containsUnsafeKey(value, depth) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  if (depth > 10) return false; // 極端に深いネストに対する保険
+  const keys = Object.keys(value);
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    if (k === "__proto__" || k === "constructor" || k === "prototype") return true;
+  }
+  const values = Object.values(value);
+  for (let i = 0; i < values.length; i++) {
+    if (containsUnsafeKey(values[i], depth + 1)) return true;
+  }
+  return false;
+}
 
 export function validateFormValues(config) {
   if (!config.label) {
@@ -72,10 +92,14 @@ export function validateFormValues(config) {
     }
   }
   if (config.extraParams) {
+    let parsed;
     try {
-      JSON.parse(config.extraParams);
+      parsed = JSON.parse(config.extraParams);
     } catch {
       return { valid: false, errorKey: VALIDATION_ERRORS.EXTRA_PARAMS_JSON };
+    }
+    if (containsUnsafeKey(parsed, 0)) {
+      return { valid: false, errorKey: VALIDATION_ERRORS.EXTRA_PARAMS_UNSAFE_KEY };
     }
   }
   return { valid: true, errorKey: null };

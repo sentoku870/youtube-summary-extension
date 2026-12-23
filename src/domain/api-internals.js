@@ -36,12 +36,26 @@ export function buildRequestConfig(config, messages, stream) {
   return { headers: headers, body: JSON.stringify(body) };
 }
 
+// ===== extraParams 経由のプロトタイプ汚染対策 =====
+// JSON.parse('{"__proto__": {...}}') は "__proto__" を own property として
+// 生成するため hasOwnProperty チェックでは防げない。target["__proto__"] は
+// ゲッター経由で Object.prototype を返し、再帰マージがそのまま
+// Object.prototype を汚染する（ユーザーが共有された extraParams をコピペ
+// しただけで発火）。openrouter-catalog.js と同じ3キーを全ネストレベルで拒否。
+function isUnsafeMergeKey(key) {
+  return key === "__proto__" || key === "constructor" || key === "prototype";
+}
+
 // 深いマージ（extraParams 用）
 function deepMergeBody(target, src) {
   if (!target || typeof target !== "object" || Array.isArray(target)) return target;
   if (!src || typeof src !== "object" || Array.isArray(src)) return target;
   for (const key in src) {
     if (!Object.prototype.hasOwnProperty.call(src, key)) continue;
+    if (isUnsafeMergeKey(key)) {
+      log.warn("extraParams の危険キー '" + key + "' を無視しました");
+      continue;
+    }
     const val = src[key];
     if (val === undefined) continue;
     const cur = target[key];
