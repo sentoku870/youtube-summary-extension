@@ -11,6 +11,7 @@ import { switchTab } from "./tabs.js";
 import { applyButtonTitles } from "./tabs-ui.js";
 import { getEl, enableAllButtons } from "./panel.js";
 import { bindStorageListener } from "./storage-listener.js";
+import { registerRuntimeListener } from "./message-handler.js";
 import { retryTranscript } from "../../domain/transcript.js";
 
 const log = createLogger("event-bridge");
@@ -59,9 +60,17 @@ on(INTERNAL_EVENTS.SUMMARY_RETRY_CLICKED, function (payload) {
 // pagehide で解除された chrome.storage.onChanged リスナーを再登録し、
 // ボタン表示とストレージ監視を再有効化する。bindStorageListener は冪等。
 on(INTERNAL_EVENTS.BFCACHE_RESTORED, function () {
+  // pagehide で解除された storage / runtime 両リスナーを再登録する。
+  // 個別 try/catch に分け、片方の失敗がもう片方の再登録を妨げないようにする。
+  // registerRuntimeListener / bindStorageListener とも冪等。
   try {
     bindStorageListener(applyButtonTitles);
   } catch (e) {
     log.warn("BFCache 復元時の storage listener 再登録に失敗:", e);
+  }
+  try {
+    registerRuntimeListener();
+  } catch (e) {
+    log.warn("BFCache 復元時の runtime listener 再登録に失敗:", e);
   }
 });

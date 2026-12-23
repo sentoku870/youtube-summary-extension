@@ -279,4 +279,26 @@ describe("message-handler", () => {
       expect(typeof registeredListener).toBe("function");
     });
   });
+
+  describe("registerRuntimeListener (export・BFCache 復元対応)", () => {
+    test("unregister 後の再登録で addListener が呼ばれ、二重登録はされない", () => {
+      const {
+        registerRuntimeListener,
+        __unregisterMessageListenerForTest
+      } = require("../src/content/ui/message-handler");
+      const addListener = global.chrome.runtime.onMessage.addListener;
+
+      // pagehide 相当: リスナー解除（既に解除済みでも冪等）
+      __unregisterMessageListenerForTest();
+
+      // BFCache 復元経路 (event-bridge の BFCACHE_RESTORED) での再登録
+      registerRuntimeListener();
+      expect(addListener).toHaveBeenCalledTimes(1);
+      expect(addListener.mock.calls[0][0]).toBe(registeredListener);
+
+      // 冪等性: 登録済みなら再度呼んでも addListener されない
+      registerRuntimeListener();
+      expect(addListener).toHaveBeenCalledTimes(1);
+    });
+  });
 });

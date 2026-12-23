@@ -77,7 +77,9 @@ function onRuntimeMessage(msg, sender, sendResponse) {
 
 // 登録済みかを追跡（pagehide での二重 removeListener を防ぐ）
 let listenerRegistered = false;
-function registerRuntimeListener() {
+// BFCache 復元時に event-bridge.js から再登録できるよう export する。
+// listenerRegistered フラグで冪等（二重登録なし）。
+export function registerRuntimeListener() {
   if (listenerRegistered) return;
   try {
     chrome.runtime.onMessage.addListener(onRuntimeMessage);
@@ -102,7 +104,7 @@ registerRuntimeListener();
 
 // Phase 4-6: pagehide でリスナーを解放（MV3 Service Worker 再起動や拡張リロード
 // 後のゾンビリスナーを排除）。BFCache 復元時は event-bridge.js の
-// BFCACHE_RESTORED 購読でリスナーが再登録される。
+// BFCACHE_RESTORED 購読で runtime / storage 両リスナーが再登録される。
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
   window.addEventListener("pagehide", unregisterRuntimeListener);
 }

@@ -19,6 +19,10 @@ jest.mock("../src/content/ui/tabs-ui.js", () => ({
 jest.mock("../src/content/ui/storage-listener.js", () => ({
   bindStorageListener: mockBindStorageListener
 }));
+const mockRegisterRuntimeListener = jest.fn();
+jest.mock("../src/content/ui/message-handler.js", () => ({
+  registerRuntimeListener: mockRegisterRuntimeListener
+}));
 jest.mock("../src/domain/transcript.js", () => ({
   retryTranscript: jest.fn()
 }));
@@ -27,6 +31,7 @@ const { getEl, enableAllButtons } = require("../src/content/ui/panel");
 const { switchTab } = require("../src/content/ui/tabs");
 const { applyButtonTitles } = require("../src/content/ui/tabs-ui");
 const { bindStorageListener } = require("../src/content/ui/storage-listener");
+const { registerRuntimeListener } = require("../src/content/ui/message-handler");
 const { retryTranscript } = require("../src/domain/transcript");
 
 // event-bridge.js の import で on() が呼ばれる
@@ -134,11 +139,33 @@ describe("event-bridge", () => {
     });
   });
 
-  // ===== BFCache 復元時のストレージ監視再登録 =====
+  // ===== BFCache 復元時のリスナー再登録（storage + runtime） =====
   describe("BFCACHE_RESTORED", () => {
     test("bindStorageListener が applyButtonTitles 付きで再登録される", () => {
       emit(INTERNAL_EVENTS.BFCACHE_RESTORED, { url: "https://www.youtube.com/watch?v=x" });
       expect(bindStorageListener).toHaveBeenCalledWith(applyButtonTitles);
+    });
+
+    test("registerRuntimeListener が再登録される（pagehide で解除された分の復元）", () => {
+      emit(INTERNAL_EVENTS.BFCACHE_RESTORED, { url: "https://www.youtube.com/watch?v=x" });
+      expect(registerRuntimeListener).toHaveBeenCalled();
+    });
+
+    test("bindStorageListener が throw しても registerRuntimeListener は呼ばれる", () => {
+      bindStorageListener.mockImplementationOnce(function () {
+        throw new Error("context invalidated");
+      });
+      emit(INTERNAL_EVENTS.BFCACHE_RESTORED, { url: "https://www.youtube.com/watch?v=x" });
+      expect(registerRuntimeListener).toHaveBeenCalled();
+    });
+
+    test("registerRuntimeListener が throw してもクラッシュしない", () => {
+      registerRuntimeListener.mockImplementationOnce(function () {
+        throw new Error("context invalidated");
+      });
+      expect(() =>
+        emit(INTERNAL_EVENTS.BFCACHE_RESTORED, { url: "https://www.youtube.com/watch?v=x" })
+      ).not.toThrow();
     });
 
     test("bindStorageListener が throw してもクラッシュしない", () => {
